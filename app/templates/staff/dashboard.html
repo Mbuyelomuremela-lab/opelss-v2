@@ -1,0 +1,15 @@
+{% extends "base.html" %} {% block title %} Staff | Dashboard {% endblock %} {%
+block navigations %}
+<div class="middle-nav">
+  <ul class="navigations">
+    <li><a href="#" class="nav-link">Asset</a></li>
+    <li><a href="#" class="nav-link">Micro-Teaching</a></li>
+    <li><a href="#" class="nav-link">Visitor</a></li>
+    <li><a href="#" class="nav-link">Profile</a></li>
+    <li><a href="#" class="nav-link">Programs</a></li>
+  </ul>
+</div>
+{% endblock %} {% block content %}
+<h1>Staff Dashboard Page</h1>
+<a href="{{ url_for('auth.logout') }}">logout</a>
+{% endblock %}

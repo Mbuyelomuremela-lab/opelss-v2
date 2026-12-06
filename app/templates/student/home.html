@@ -1,0 +1,13 @@
+{% extends "base.html" %} {% block title %} Student | Self-Service {% endblock
+%} {% block navigations %}
+<div class="middle-nav">
+  <ul class="navigations">
+    <li><a href="#" class="nav-link">Micro-Teaching</a></li>
+    <li><a href="#" class="nav-link">Register For Visit</a></li>
+    <li><a href="#" class="nav-link">TippyTube</a></li>
+  </ul>
+</div>
+{% endblock %} {% block content %}
+<h1>Student Page</h1>
+<a href="{{ url_for('main.home') }}">go back</a>
+{% endblock %}

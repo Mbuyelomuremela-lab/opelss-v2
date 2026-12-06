@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}{% endblock %}</title>
+  </head>
+  <body>
+    <header>
+      <div class="top-nav">
+        <div class="top-nav-left">
+          <div class="logo">
+            <img src="" alt="OAU logo" />
+          </div>
+          <div class="brand">ODeL Accelerration Unit</div>
+        </div>
+        <div class="top-nav-right">OPELSS</div>
+      </div>
+      {% block navigations %}
+      <div class="middle-nav">
+        <ul class="navigations">
+          <li><a href="#" class="nav-link">About</a></li>
+          <li><a href="#" class="nav-link">Support Hubs</a></li>
+          <li><a href="#" class="nav-link">TippyTube</a></li>
+        </ul>
+      </div>
+      <div class="bottom-nav">
+        <a
+          href="{{ url_for('user.students_dashboard') }}"
+          class="btn btn-students"
+          >Students</a
+        >
+        <a href="{{ url_for('auth.login') }}" class="btn btn-staff"
+          >Staff Login</a
+        >
+      </div>
+      {% endblock %}
+    </header>
+    {% block content %}{% endblock %}
+    <footer>footer here</footer>
+  </body>
+</html>

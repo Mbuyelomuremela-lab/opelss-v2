@@ -1,0 +1,10 @@
+{% extends "base.html" %} {% block title %} Staff | Login {% endblock %} {%
+block navigations %} {% endblock %} {% block content %}
+<h1>Staff Login Page</h1>
+<form action="{{ url_for('auth.login') }}" method="POST">
+  <input type="email" name="email" placeholder="email e.g. john@example.com" />
+  <input type="password" name="password" placeholder="password" />
+  <input type="submit" value="Login" />
+</form>
+<a href="{{ url_for('main.home') }}">go back</a>
+{% endblock %}
