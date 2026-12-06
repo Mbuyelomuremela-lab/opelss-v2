@@ -11,7 +11,7 @@ def create_app():
     db.init_app(app=app)
     
     # import models
-    from .models import User, Address, user_address
+    from .models import User, Address, user_address, Qualification, profile, user_qualification
 
     migrate.init_app(app=app, db=db)
 

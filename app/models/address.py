@@ -13,7 +13,7 @@ user_address = db.Table(
 class Address(db.Model):
     __tablename__ = "addresses"
 
-    id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4())
+    id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     street_no = db.Column(db.String(20))
     street_name = db.Column(db.String(100))
     suburb = db.Column(db.String(100))
