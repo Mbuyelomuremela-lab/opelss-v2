@@ -1,0 +1,50 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge, options with context %}
+{% block title %}{{ task.title }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('events.tasks') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Tasks</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+  <h1 class="h3 page-title mb-0">{{ task.title }}</h1>
+  <div class="d-flex gap-2 align-items-center">{{ badge(task.priority, choices.TASK_PRIORITIES) }} {{ badge(task.status, choices.TASK_STATUSES) }}
+    {% if can('tasks.assign') %}<form method="post" action="{{ url_for('events.task_delete', task_id=task.id) }}" data-confirm="Delete this task and its updates?">{{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>{% endif %}
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card p-4 mb-3">
+      <dl class="row small mb-0">
+        <dt class="col-5">Assigned to</dt><dd class="col-7">{{ task.assigned_to.full_name if task.assigned_to else '—' }}</dd>
+        <dt class="col-5">Assigned by</dt><dd class="col-7">{{ task.assigned_by.full_name if task.assigned_by else '—' }}</dd>
+        <dt class="col-5">Due</dt><dd class="col-7 {{ 'text-danger fw-semibold' if task.due_date and task.due_date < today and task.status != 'done' }}">{{ task.due_date|d }}</dd>
+        {% if task.event %}<dt class="col-5">Event</dt><dd class="col-7"><a href="{{ url_for('events.view', event_id=task.event.id) }}">{{ task.event.title }}</a></dd>{% endif %}
+        <dt class="col-5">Created</dt><dd class="col-7">{{ task.created_at|dt }}</dd>
+        {% if task.completed_at %}<dt class="col-5">Completed</dt><dd class="col-7">{{ task.completed_at|dt }}</dd>{% endif %}
+        <dt class="col-5">Description</dt><dd class="col-7" style="white-space:pre-line">{{ task.description or '—' }}</dd>
+      </dl>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="card p-4">
+      {{ csrf() }}
+      <h2 class="h6">Post an update</h2>
+      <label class="form-label small">Status</label>
+      <select name="status" class="form-select mb-2">{{ options(choices.TASK_STATUSES, task.status) }}</select>
+      <label class="form-label small">Notes</label>
+      <textarea name="note" rows="3" class="form-control mb-2"></textarea>
+      <label class="form-label small">Supporting document</label>
+      <input type="file" name="attachment" class="form-control mb-3">
+      <button class="btn btn-primary">Post update</button>
+    </form>
+  </div>
+  <div class="col-lg-7">
+    <div class="card p-4">
+      <h2 class="h6 mb-3">Progress</h2>
+      <ul class="timeline mb-0">
+        {% for u in task.updates %}
+        <li><div class="small text-muted">{{ u.created_at|dt }} · {{ u.user.full_name if u.user else '' }} {% if u.status %}{{ badge(u.status, choices.TASK_STATUSES) }}{% endif %}</div>
+          {% if u.note %}<div class="small" style="white-space:pre-line">{{ u.note }}</div>{% endif %}
+          {% if u.attachment %}<a class="small" href="{{ url_for('main.uploaded_file', filename=u.attachment) }}" target="_blank"><i class="fa-solid fa-paperclip"></i> {{ u.attachment_name }}</a>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

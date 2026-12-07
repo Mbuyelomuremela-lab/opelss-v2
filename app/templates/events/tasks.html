@@ -1,0 +1,44 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import badge, options, empty with context %}
+{% block title %}Tasks{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 page-title mb-0">{{ 'All tasks' if show_all else 'My tasks' }}</h1>
+  <div class="d-flex gap-2">
+    {% if can('tasks.assign') %}
+      <a href="{{ url_for('events.tasks', view='mine') }}" class="btn btn-outline-primary {{ 'active' if not show_all }}">Mine</a>
+      <a href="{{ url_for('events.tasks') }}" class="btn btn-outline-primary {{ 'active' if show_all }}">All</a>
+      <a href="{{ url_for('events.task_create') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> Assign task</a>
+    {% endif %}
+  </div>
+</div>
+<form class="card p-3 mb-3 filter-bar">
+  {% if not show_all %}<input type="hidden" name="view" value="mine">{% endif %}
+  <div class="row g-2">
+    <div class="col-6 col-lg-3"><select name="status" class="form-select">{{ options(choices.TASK_STATUSES, args.get('status'), 'Open tasks') }}</select></div>
+    {% if show_all %}<div class="col-6 col-lg-3"><select name="assignee" class="form-select"><option value="">Everyone</option>{% for u in staff %}<option value="{{ u.id }}" {% if args.get('assignee') == u.id|string %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="col-6 col-lg-2"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i> Filter</button></div>
+    <div class="col-6 col-lg-2"><a href="{{ url_for('events.tasks', all=1, view=('mine' if not show_all else None)) }}" class="btn btn-light w-100">Include done</a></div>
+  </div>
+</form>
+<div class="row g-3">
+  {% for value, text in choices.TASK_STATUSES %}
+  <div class="col-md-6 col-xl-3">
+    <div class="kanban-col">
+      <div class="fw-semibold small text-uppercase text-muted mb-2">{{ text }}</div>
+      {% for t in tasks if t.status == value %}
+      <a href="{{ url_for('events.task_view', task_id=t.id) }}" class="card p-3 mb-2 text-reset d-block">
+        <div class="fw-semibold small">{{ t.title }}</div>
+        {% if t.event %}<div class="small text-muted"><i class="fa-solid fa-bullhorn"></i> {{ t.event.title }}</div>{% endif %}
+        <div class="d-flex justify-content-between align-items-center mt-2 small">
+          <span class="{{ 'text-danger fw-semibold' if t.due_date and t.due_date < today and t.status != 'done' else 'text-muted' }}">{{ 'Due ' ~ t.due_date.strftime('%d %b') if t.due_date else 'No due date' }}</span>
+          {{ badge(t.priority, choices.TASK_PRIORITIES) }}
+        </div>
+        {% if show_all %}<div class="small text-muted mt-1"><i class="fa-solid fa-user"></i> {{ t.assigned_to.full_name if t.assigned_to else '—' }}</div>{% endif %}
+      </a>
+      {% else %}<div class="small text-muted text-center py-3">—</div>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

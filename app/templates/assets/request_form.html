@@ -1,0 +1,18 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf with context %}
+{% block title %}Request asset{% endblock %}
+{% block content %}
+<a href="{{ url_for('assets.view', asset_id=asset.id) }}" class="small"><i class="fa-solid fa-arrow-left"></i> Back</a>
+<h1 class="h3 page-title mt-2 mb-3">Request to use {{ asset.name }}</h1>
+<form method="post" class="card p-4" style="max-width:720px">
+  {{ csrf() }}
+  <div class="alert alert-light border small">Tag {{ asset.tag_number }} · {{ asset.site.name if asset.site else '' }}. Your request goes to the staff who review asset requests.</div>
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">From *</label><input type="date" name="start_date" class="form-control" value="{{ form.get('start_date', '') }}" min="{{ now().date().isoformat() }}" required></div>
+    <div class="col-md-6"><label class="form-label">Return by *</label><input type="date" name="end_date" class="form-control" value="{{ form.get('end_date', '') }}" min="{{ now().date().isoformat() }}" required></div>
+    <div class="col-12"><label class="form-label">Where will it be used?</label><input name="destination" class="form-control" value="{{ form.get('destination', '') }}"></div>
+    <div class="col-12"><label class="form-label">Purpose *</label><textarea name="purpose" rows="3" class="form-control" required>{{ form.get('purpose', '') }}</textarea></div>
+  </div>
+  <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-paper-plane me-1"></i> Send request</button></div>
+</form>
+{% endblock %}

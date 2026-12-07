@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import csrf with context %}
+{% block title %}Book micro-teaching{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <a href="{{ url_for('student.micro_teaching') }}" class="small"><i class="fa-solid fa-arrow-left"></i> All slots</a>
+    <h1 class="h3 page-title mt-2">Book your micro-teaching lesson</h1>
+    <div class="card p-3 mb-3 border-start border-4 border-success">
+      <div class="fw-semibold">{{ slot.site.name }}</div>
+      <div class="text-muted small">{{ slot.date.strftime('%A %d %B %Y') }}, {{ slot.start_time|t }} – {{ slot.end_time|t }} · {{ slot.seats_available }} seat{{ 's' if slot.seats_available != 1 }} left</div>
+    </div>
+    <form method="post" class="card p-4">
+      {{ csrf() }}
+      <div class="row g-3">
+        <div class="col-md-6"><label class="form-label">Student number *</label><input name="student_number" inputmode="numeric" class="form-control" value="{{ form.get('student_number', '') }}" required></div>
+        <div class="col-md-6"><label class="form-label">Full name *</label><input name="full_name" class="form-control" value="{{ form.get('full_name', '') }}" required></div>
+        <div class="col-md-6"><label class="form-label">E-mail *</label><input type="email" name="email" class="form-control" value="{{ form.get('email', '') }}" required>
+          <div class="form-text">We send a confirmation code here. Use this e-mail whenever you manage the booking.</div></div>
+        <div class="col-md-6"><label class="form-label">Cellphone</label><input name="phone" class="form-control" value="{{ form.get('phone', '') }}"></div>
+        <div class="col-md-6"><label class="form-label">Module code</label><input name="module_code" class="form-control text-uppercase" placeholder="e.g. TPN2601" value="{{ form.get('module_code', '') }}"></div>
+      </div>
+      <button class="btn btn-success mt-4"><i class="fa-solid fa-envelope me-1"></i> Send confirmation code</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, avatar, options, site_options with context %}
+{% block title %}My profile{% endblock %}
+{% block content %}
+{% set p = profile %}
+<h1 class="h3 page-title mb-3">My profile</h1>
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card p-4 text-center mb-3">
+      <div class="mb-3">{{ avatar(user, 'avatar-lg') }}</div>
+      <div class="fw-bold">{{ user.full_name }}</div>
+      <div class="small text-muted mb-3">{{ user.role_name }}</div>
+      <form method="post" action="{{ url_for('user.update_picture') }}" enctype="multipart/form-data">{{ csrf() }}
+        <input type="file" name="picture" accept="image/*" class="form-control form-control-sm mb-2">
+        <div class="d-flex gap-2"><button class="btn btn-sm btn-primary flex-fill">Upload picture</button>
+          {% if user.picture %}<button name="remove" value="1" class="btn btn-sm btn-light">Remove</button>{% endif %}</div>
+      </form>
+    </div>
+    <div class="card p-4 mb-3">
+      <h2 class="h6">Workplace</h2>
+      {% if user.site %}
+      <div class="fw-semibold">{{ user.site.name }}</div>
+      <div class="small text-muted">{{ label(choices.SITE_TYPES, user.site.site_type) }} · {{ user.site.physical_address or '' }}</div>
+      <div class="small text-muted">GPS: {% if user.site.has_coordinates %}{{ '%.5f'|format(user.site.latitude) }}, {{ '%.5f'|format(user.site.longitude) }} (radius {{ user.site.radius_m }} m){% else %}not set{% endif %}</div>
+      {% else %}<div class="small text-muted">No workplace assigned.</div>{% endif %}
+      {% if can('profile.edit_workplace') %}
+      <form method="post" action="{{ url_for('user.update_workplace') }}" class="mt-3">{{ csrf() }}
+        <select name="site_id" class="form-select form-select-sm mb-2">{{ site_options(sites, user.site_id, None) }}</select>
+        <div class="row g-1 mb-2"><div class="col"><input name="latitude" class="form-control form-control-sm" placeholder="Latitude"></div><div class="col"><input name="longitude" class="form-control form-control-sm" placeholder="Longitude"></div></div>
+        <button type="button" class="btn btn-sm btn-light w-100 mb-2" data-fill-location><i class="fa-solid fa-location-crosshairs"></i> Use my current location</button>
+        <button class="btn btn-sm btn-primary w-100">Save workplace</button></form>
+      {% else %}<div class="small text-muted mt-2"><i class="fa-solid fa-lock"></i> Ask an administrator to change your workplace.</div>{% endif %}
+    </div>
+    <div class="card p-4">
+      <h2 class="h6">Security</h2>
+      <a href="{{ url_for('auth.change_password') }}" class="btn btn-sm btn-outline-primary w-100"><i class="fa-solid fa-key me-1"></i> Change password</a>
+      <div class="small text-muted mt-2">Last login: {{ user.last_login_at|dt }}</div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <form method="post" action="{{ url_for('user.update_details') }}" class="card p-4 mb-3">
+      {{ csrf() }}
+      <h2 class="h6 mb-3">Personal & contact details</h2>
+      <div class="row g-3">
+        <div class="col-md-8"><label class="form-label">Full name *</label><input name="full_name" class="form-control" value="{{ user.full_name or '' }}" required></div>
+        <div class="col-md-4"><label class="form-label">Preferred name</label><input name="preferred_name" class="form-control" value="{{ p.preferred_name if p and p.preferred_name else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Login e-mail</label>
+          {% if can('profile.edit_login_email') %}<input type="email" name="primary_email" class="form-control" value="{{ user.primary_email }}" required>
+          {% else %}<input class="form-control" value="{{ user.primary_email }}" disabled><div class="form-text"><i class="fa-solid fa-lock"></i> Only an administrator can change it.</div>{% endif %}</div>
+        <div class="col-md-6"><label class="form-label">Secondary e-mail</label><input type="email" name="secondary_email" class="form-control" value="{{ user.secondary_email or '' }}"></div>
+        <div class="col-md-4"><label class="form-label">Cellphone</label><input name="cellphone_number" class="form-control" value="{{ user.cellphone_number or '' }}"></div>
+        <div class="col-md-4"><label class="form-label">Alternative number</label><input name="alternative_number" class="form-control" value="{{ p.alternative_number if p and p.alternative_number else '' }}"></div>
+        <div class="col-md-4"><label class="form-label">Staff number</label><input name="staff_number" class="form-control" value="{{ p.staff_number if p and p.staff_number else '' }}"></div>
+        <div class="col-md-4"><label class="form-label">Job title</label><input name="job_title" class="form-control" value="{{ p.job_title if p and p.job_title else '' }}"></div>
+        <div class="col-md-4"><label class="form-label">Emergency contact</label><input name="emergency_contact_name" class="form-control" value="{{ p.emergency_contact_name if p and p.emergency_contact_name else '' }}"></div>
+        <div class="col-md-4"><label class="form-label">Emergency number</label><input name="emergency_contact_number" class="form-control" value="{{ p.emergency_contact_number if p and p.emergency_contact_number else '' }}"></div>
+      </div>
+      <div class="mt-3"><button class="btn btn-primary">Save details</button></div>
+    </form>
+
+    <form method="post" action="{{ url_for('user.update_address') }}" class="card p-4 mb-3" id="address">
+      {{ csrf() }}
+      <h2 class="h6 mb-3">Residential address</h2>
+      {% set a = address %}
+      <div class="row g-3">
+        <div class="col-md-3"><label class="form-label">Street no.</label><input name="street_no" class="form-control" value="{{ a.street_no if a and a.street_no else '' }}"></div>
+        <div class="col-md-9"><label class="form-label">Street name</label><input name="street_name" class="form-control" value="{{ a.street_name if a and a.street_name else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Suburb / village</label><input name="suburb" class="form-control" value="{{ a.suburb if a and a.suburb else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Town / city</label><input name="town" class="form-control" value="{{ a.town if a and a.town else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Province</label><select name="province" class="form-select">
+          <option value="">Choose</option>{% for c, n in provinces %}<option value="{{ n }}" {% if a and a.province == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="form-label">Postal code</label><input name="postal_code" maxlength="4" class="form-control" value="{{ a.postal_code if a and a.postal_code else '' }}"></div>
+      </div>
+      <div class="mt-3"><button class="btn btn-primary">Save address</button></div>
+    </form>
+
+    <div class="card p-4" id="qualifications">
+      <h2 class="h6 mb-3">Qualifications</h2>
+      <ul class="list-group mb-3">
+        {% for q in user.qualifications %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+          <span><span class="fw-semibold">{{ q.name }}</span>{% if q.field %} · {{ q.field }}{% endif %}
+            <div class="small text-muted">{{ q.institution or '' }}{% if q.nqf_level %} · NQF {{ q.nqf_level }}{% endif %}{% if q.graduation_year %} · {{ q.graduation_year }}{% endif %}</div></span>
+          <form method="post" action="{{ url_for('user.delete_qualification', qual_id=q.id) }}" data-confirm="Remove this qualification?">{{ csrf() }}<button class="btn btn-sm btn-link text-danger"><i class="fa-solid fa-trash"></i></button></form>
+        </li>
+        {% else %}<li class="list-group-item small text-muted">No qualifications added yet.</li>{% endfor %}
+      </ul>
+      <form method="post" action="{{ url_for('user.add_qualification') }}">{{ csrf() }}
+        <div class="row g-2">
+          <div class="col-md-5"><input name="name" class="form-control" placeholder="Qualification, e.g. BEd Senior Phase" required></div>
+          <div class="col-md-4"><input name="field" class="form-control" placeholder="Field / major"></div>
+          <div class="col-md-3"><input name="nqf_level" class="form-control" placeholder="NQF level"></div>
+          <div class="col-md-6"><input name="institution" class="form-control" placeholder="Institution"></div>
+          <div class="col-md-3"><input name="graduation_year" maxlength="4" class="form-control" placeholder="Year"></div>
+          <div class="col-md-3"><button class="btn btn-success w-100"><i class="fa-solid fa-plus"></i> Add</button></div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

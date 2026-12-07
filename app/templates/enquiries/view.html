@@ -1,0 +1,73 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge, options with context %}
+{% block title %}{{ enq.reference }}{% endblock %}
+{% block content %}
+{% set order = ['open', 'assigned', 'in_progress', 'resolved', 'closed'] %}
+{% set idx = order.index(enq.status) %}
+<a href="{{ url_for('enquiries.index') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Enquiries</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+  <div>
+    <div class="small text-muted">{{ enq.reference }} <button class="btn btn-link btn-sm p-0 ms-1" data-copy="{{ enq.reference }}"><i class="fa-regular fa-copy"></i></button></div>
+    <h1 class="h3 page-title mb-0">{{ enq.subject }}</h1>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    {{ badge(enq.priority, choices.ENQUIRY_PRIORITIES) }} {{ badge(enq.status, choices.ENQUIRY_STATUSES) }}
+    {% if can_change and can('enquiries.edit') %}<a href="{{ url_for('enquiries.edit', enquiry_id=enq.id) }}" class="btn btn-sm btn-primary"><i class="fa-solid fa-pen"></i> Edit</a>{% endif %}
+    {% if can_change and can('enquiries.delete') %}<form method="post" action="{{ url_for('enquiries.delete', enquiry_id=enq.id) }}" data-confirm="Delete enquiry {{ enq.reference }}?">{{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>{% endif %}
+  </div>
+</div>
+{% if enq.is_locked and not can('enquiries.manage') %}<div class="alert alert-info small"><i class="fa-solid fa-lock me-1"></i> HQ is handling this enquiry, so it can no longer be edited or deleted.</div>{% endif %}
+<div class="status-steps mb-3">
+  {% for s in order %}<div class="step {{ 'current' if loop.index0 == idx else ('done' if loop.index0 < idx else '') }}">{{ label(choices.ENQUIRY_STATUSES, s) }}</div>{% endfor %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-4 mb-3">
+      <dl class="row small mb-0">
+        <dt class="col-sm-4">Student</dt><dd class="col-sm-8">{{ enq.student_name }} {% if enq.student_number %}({{ enq.student_number }}){% endif %}</dd>
+        <dt class="col-sm-4">Contact</dt><dd class="col-sm-8">{{ enq.email }} {{ enq.phone or '' }}</dd>
+        <dt class="col-sm-4">Category</dt><dd class="col-sm-8">{{ label(choices.ENQUIRY_CATEGORIES, enq.category) }}</dd>
+        <dt class="col-sm-4">Site</dt><dd class="col-sm-8">{{ enq.site.name if enq.site else '—' }}</dd>
+        <dt class="col-sm-4">Logged by</dt><dd class="col-sm-8">{{ enq.created_by.full_name if enq.created_by else '—' }}</dd>
+        <dt class="col-sm-4">Handler</dt><dd class="col-sm-8">{{ enq.assigned_to.full_name if enq.assigned_to else 'Not assigned' }}</dd>
+        <dt class="col-sm-4">Description</dt><dd class="col-sm-8" style="white-space:pre-line">{{ enq.description }}</dd>
+        {% if enq.resolution %}<dt class="col-sm-4">Resolution</dt><dd class="col-sm-8">{{ enq.resolution }}</dd>{% endif %}
+      </dl>
+    </div>
+    <div class="card p-4">
+      <h2 class="h6">Timeline</h2>
+      <div class="row small text-center g-2 mb-3">
+        {% for t, v in [('Submitted', enq.created_at), ('Assigned', enq.assigned_at), ('In progress', enq.in_progress_at), ('Resolved', enq.resolved_at), ('Closed', enq.closed_at)] %}
+        <div class="col"><div class="text-muted">{{ t }}</div><div class="fw-semibold">{{ v|dt if v else '—' }}</div></div>
+        {% endfor %}
+      </div>
+      <ul class="timeline mb-0">
+        {% for u in enq.updates|reverse %}
+        <li class="{{ '' if u.visible_to_student else 'muted' }}">
+          <div class="small text-muted">{{ u.created_at|dt }} · {{ u.user.full_name if u.user else 'System' }}{% if not u.visible_to_student %} · <i class="fa-solid fa-eye-slash" title="Internal"></i> internal{% endif %}</div>
+          <div class="small">{{ u.note }}</div></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% if can('enquiries.manage') %}
+  <div class="col-lg-5">
+    <form method="post" action="{{ url_for('enquiries.update', enquiry_id=enq.id) }}" class="card p-4">
+      {{ csrf() }}
+      <h2 class="h6">Handle enquiry</h2>
+      <label class="form-label small">Assign to</label>
+      <select name="assigned_to_id" class="form-select mb-2"><option value="">Nobody</option>
+        {% for u in staff %}<option value="{{ u.id }}" {% if enq.assigned_to_id == u.id %}selected{% endif %}>{{ u.full_name }} · {{ u.role_name }}</option>{% endfor %}</select>
+      <label class="form-label small">Status</label>
+      <select name="status" class="form-select mb-2">{{ options(choices.ENQUIRY_STATUSES, enq.status) }}</select>
+      <label class="form-label small">Update note</label>
+      <textarea name="note" rows="3" class="form-control mb-2"></textarea>
+      <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="visible_to_student" value="1" id="vis" checked><label class="form-check-label small" for="vis">Show this update to the student</label></div>
+      <label class="form-label small">Resolution (when resolved / closed)</label>
+      <textarea name="resolution" rows="2" class="form-control mb-3">{{ enq.resolution or '' }}</textarea>
+      <button class="btn btn-primary">Save</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

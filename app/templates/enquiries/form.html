@@ -1,0 +1,22 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, options, site_options with context %}
+{% block title %}{{ 'Edit enquiry' if enquiry else 'Log enquiry' }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('enquiries.view', enquiry_id=enquiry.id) if enquiry else url_for('enquiries.index') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Back</a>
+<h1 class="h3 page-title mt-2 mb-3">{{ 'Edit ' ~ enquiry.reference if enquiry else 'Log and escalate a student enquiry' }}</h1>
+<form method="post" class="card p-4" style="max-width:920px">
+  {{ csrf() }}
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">Site *</label><select name="site_id" class="form-select" required>{{ site_options(sites, form.get('site_id'), 'Choose') }}</select></div>
+    <div class="col-md-3"><label class="form-label">Category *</label><select name="category" class="form-select" required>{{ options(choices.ENQUIRY_CATEGORIES, form.get('category'), 'Choose') }}</select></div>
+    <div class="col-md-3"><label class="form-label">Priority *</label><select name="priority" class="form-select">{{ options(choices.ENQUIRY_PRIORITIES, form.get('priority')) }}</select></div>
+    <div class="col-md-6"><label class="form-label">Student name *</label><input name="student_name" class="form-control" value="{{ form.get('student_name') or '' }}" required></div>
+    <div class="col-md-6"><label class="form-label">Student number</label><input name="student_number" class="form-control" value="{{ form.get('student_number') or '' }}"></div>
+    <div class="col-md-6"><label class="form-label">Student e-mail *</label><input type="email" name="email" class="form-control" value="{{ form.get('email') or '' }}" required></div>
+    <div class="col-md-6"><label class="form-label">Student phone</label><input name="phone" class="form-control" value="{{ form.get('phone') or '' }}"></div>
+    <div class="col-12"><label class="form-label">Subject *</label><input name="subject" class="form-control" value="{{ form.get('subject') or '' }}" required></div>
+    <div class="col-12"><label class="form-label">Description *</label><textarea name="description" rows="5" class="form-control" required>{{ form.get('description') or '' }}</textarea></div>
+  </div>
+  <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-paper-plane me-1"></i> {{ 'Save' if enquiry else 'Escalate to HQ' }}</button></div>
+</form>
+{% endblock %}

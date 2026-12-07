@@ -1,0 +1,24 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, site_options with context %}
+{% block title %}{{ 'Edit slot' if slot else 'New slot' }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('bookings.slots') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Slots</a>
+<h1 class="h3 page-title mt-2 mb-3">{{ 'Edit slot' if slot else 'Create micro-teaching slot' }}</h1>
+<form method="post" class="card p-4" style="max-width:760px">
+  {{ csrf() }}
+  <div class="row g-3">
+    <div class="col-12"><label class="form-label">Venue (lab or regional office) *</label><select name="site_id" class="form-select" required>{{ site_options(sites, form.get('site_id'), 'Choose') }}</select></div>
+    <div class="col-md-4"><label class="form-label">Date *</label><input type="date" name="date" class="form-control" value="{{ form.get('date', '') }}" required></div>
+    <div class="col-md-4"><label class="form-label">Start *</label><input type="time" name="start_time" class="form-control" value="{{ form.get('start_time', '') }}" required></div>
+    <div class="col-md-4"><label class="form-label">End *</label><input type="time" name="end_time" class="form-control" value="{{ form.get('end_time', '') }}" required></div>
+    <div class="col-md-4"><label class="form-label">Seats *</label><input type="number" min="1" name="capacity" class="form-control" value="{{ form.get('capacity', 10) }}" required></div>
+    {% if not slot %}
+    <div class="col-md-4"><label class="form-label">Repeat weekly for</label><div class="input-group"><input type="number" min="1" max="26" name="repeat_weeks" class="form-control" value="{{ form.get('repeat_weeks', 1) }}"><span class="input-group-text">weeks</span></div></div>
+    {% else %}
+    <div class="col-md-4"><label class="form-label">Status</label><select name="active" class="form-select"><option value="1" {% if form.get('active') == '1' %}selected{% endif %}>Open for booking</option><option value="0" {% if form.get('active') == '0' %}selected{% endif %}>Closed / hidden</option></select></div>
+    {% endif %}
+    <div class="col-12"><label class="form-label">Notes for students</label><input name="notes" class="form-control" value="{{ form.get('notes', '') }}" placeholder="e.g. Bring your lesson plan"></div>
+  </div>
+  <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button></div>
+</form>
+{% endblock %}

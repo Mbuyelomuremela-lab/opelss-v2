@@ -1,0 +1,26 @@
+{# Permission checkboxes grouped by module.
+   needs: catalogue, grantable, checked (set of codes), inherited (set of codes shown as coming from the role) #}
+<div class="row g-3">
+  {% for module, items in catalogue.items() %}
+  <div class="col-md-6 col-xl-4">
+    <div class="perm-module">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">{{ module|replace('_', ' ') }}</h6>
+        <input type="checkbox" class="form-check-input" title="Select all" data-check-all=".pm-{{ module }}">
+      </div>
+      {% for code, description in items %}
+      {% set disabled = code not in grantable %}
+      <div class="form-check small">
+        <input class="form-check-input pm-{{ module }}" type="checkbox" name="codes" value="{{ code }}" id="p-{{ code }}"
+               {% if code in checked %}checked{% endif %} {% if disabled %}disabled{% endif %}>
+        <label class="form-check-label {{ 'text-muted' if disabled }}" for="p-{{ code }}">
+          {{ description }}
+          {% if inherited and code in inherited %}<span class="badge text-bg-light">from role</span>{% endif %}
+          <span class="d-block text-muted" style="font-size:.72rem">{{ code }}</span>
+        </label>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>

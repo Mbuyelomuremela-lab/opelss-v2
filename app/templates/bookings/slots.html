@@ -1,0 +1,40 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import site_options, pagination, empty with context %}
+{% block title %}Micro-teaching slots{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 page-title mb-0">Micro-teaching slots</h1>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('bookings.bookings') }}" class="btn btn-outline-primary"><i class="fa-solid fa-user-check me-1"></i> Student bookings</a>
+    {% if can('bookings.manage_slots') %}<a href="{{ url_for('bookings.slot_create') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> New slot</a>{% endif %}
+  </div>
+</div>
+<form class="card p-3 mb-3 filter-bar">
+  <div class="row g-2 align-items-center">
+    <div class="col-lg-4"><select name="site" class="form-select" onchange="this.form.submit()">{{ site_options(sites, args.get('site'), 'All venues') }}</select></div>
+    <div class="col-lg-3"><div class="form-check"><input type="checkbox" class="form-check-input" name="past" value="1" id="past" onchange="this.form.submit()" {% if args.get('past') %}checked{% endif %}><label for="past" class="form-check-label">Include past slots</label></div></div>
+  </div>
+</form>
+<div class="card"><div class="table-responsive">
+  <table class="table table-hover mb-0">
+    <thead><tr><th>Date</th><th>Time</th><th>Venue</th><th>Seats</th><th>Booked</th><th>Available</th><th>Attended / absent</th><th></th></tr></thead>
+    <tbody>
+    {% for s in page.items %}
+      {% set att = s.bookings|selectattr('status', 'equalto', 'attended')|list|length %}
+      {% set ab = s.bookings|selectattr('status', 'equalto', 'absent')|list|length %}
+      <tr onclick="location.href='{{ url_for('bookings.slot_view', slot_id=s.id) }}'" style="cursor:pointer" class="{{ 'opacity-50' if not s.active }}">
+        <td class="fw-semibold">{{ s.date.strftime('%a %d %b %Y') }}</td>
+        <td>{{ s.start_time|t }} – {{ s.end_time|t }}</td>
+        <td>{{ s.site.name }}{% if not s.active %} <span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+        <td>{{ s.capacity }}</td>
+        <td>{{ s.seats_taken }}</td>
+        <td><span class="badge text-bg-{{ 'success' if s.seats_available else 'danger' }}">{{ s.seats_available }}</span></td>
+        <td class="small">{{ att }} / {{ ab }}</td>
+        <td class="text-end"><i class="fa-solid fa-chevron-right text-muted"></i></td>
+      </tr>
+    {% else %}<tr><td colspan="8">{{ empty('No slots.', 'fa-calendar-days') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{{ pagination(page, 'bookings.slots') }}
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import badge, options, site_options, pagination, empty with context %}
+{% block title %}Enquiries{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div><h1 class="h3 page-title mb-0">Escalated enquiries</h1>
+    <div class="small text-muted">Open enquiries can still be edited or deleted by the hub. Once HQ assigns them they are locked.</div></div>
+  <div class="d-flex gap-2">
+    {% if can('reports.export') %}<a href="{{ url_for('reports.export', dataset='enquiries', fmt='xlsx') }}" class="btn btn-outline-success"><i class="fa-solid fa-file-excel me-1"></i> Export</a>{% endif %}
+    {% if can('enquiries.create') %}<a href="{{ url_for('enquiries.create') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> Log enquiry</a>{% endif %}
+  </div>
+</div>
+<ul class="nav nav-pills mb-3 gap-1">
+  <li class="nav-item"><a class="nav-link {% if not args.get('status') and not args.get('mine') %}active{% endif %}" href="{{ url_for('enquiries.index') }}">All</a></li>
+  {% for v, t in choices.ENQUIRY_STATUSES %}<li class="nav-item"><a class="nav-link {% if args.get('status') == v %}active{% endif %}" href="{{ url_for('enquiries.index', status=v) }}">{{ t }} <span class="badge text-bg-light">{{ counts[v] }}</span></a></li>{% endfor %}
+  {% if can('enquiries.manage') %}<li class="nav-item"><a class="nav-link {% if args.get('mine') %}active{% endif %}" href="{{ url_for('enquiries.index', mine=1) }}">Assigned to me</a></li>{% endif %}
+</ul>
+<form class="card p-3 mb-3 filter-bar">
+  <input type="hidden" name="status" value="{{ args.get('status', '') }}">
+  <div class="row g-2">
+    <div class="col-lg-3"><input name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="Reference, student, subject"></div>
+    <div class="col-6 col-lg-2"><select name="category" class="form-select">{{ options(choices.ENQUIRY_CATEGORIES, args.get('category'), 'All categories') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="priority" class="form-select">{{ options(choices.ENQUIRY_PRIORITIES, args.get('priority'), 'Any priority') }}</select></div>
+    {% if current_user.sees_all_sites %}<div class="col-lg-3"><select name="site" class="form-select">{{ site_options(sites, args.get('site')) }}</select></div>{% endif %}
+    <div class="col-6 col-lg-1"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i></button></div>
+    <div class="col-6 col-lg-1"><a href="{{ url_for('enquiries.index') }}" class="btn btn-light w-100">Clear</a></div>
+  </div>
+</form>
+<div class="card"><div class="table-responsive">
+  <table class="table table-hover mb-0">
+    <thead><tr><th>Reference</th><th>Student</th><th>Subject</th><th>Site</th><th>Priority</th><th>Status</th><th>Submitted</th><th>Handler</th></tr></thead>
+    <tbody>
+    {% for e in page.items %}
+      <tr onclick="location.href='{{ url_for('enquiries.view', enquiry_id=e.id) }}'" style="cursor:pointer">
+        <td class="fw-semibold text-nowrap">{{ e.reference }}</td>
+        <td>{{ e.student_name }}<div class="small text-muted">{{ e.student_number or '' }}</div></td>
+        <td>{{ e.subject }}<div class="small text-muted">{{ label(choices.ENQUIRY_CATEGORIES, e.category) }}</div></td>
+        <td class="small">{{ e.site.name if e.site else '—' }}</td>
+        <td>{{ badge(e.priority, choices.ENQUIRY_PRIORITIES) }}</td>
+        <td>{{ badge(e.status, choices.ENQUIRY_STATUSES) }}</td>
+        <td class="small text-nowrap">{{ e.created_at|dt }}</td>
+        <td class="small">{{ e.assigned_to.full_name if e.assigned_to else '—' }}</td>
+      </tr>
+    {% else %}<tr><td colspan="8">{{ empty('No enquiries.', 'fa-headset') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{{ pagination(page, 'enquiries.index') }}
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import badge, options, site_options, pagination, empty with context %}
+{% block title %}Assets{% endblock %}
+{% block content %}
+{% set cats = [] %}{% for c in choices.ASSET_CATEGORIES %}{% set _ = cats.append((c[0], c[1])) %}{% endfor %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 page-title mb-0">Assets</h1>
+  <div class="d-flex gap-2">
+    {% if can('faults.report') %}<a href="{{ url_for('assets.report_fault') }}" class="btn btn-outline-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i> Report a problem</a>{% endif %}
+    {% if can('reports.export') %}<a href="{{ url_for('reports.export', dataset='assets', fmt='xlsx') }}" class="btn btn-outline-success"><i class="fa-solid fa-file-excel me-1"></i> Export</a>{% endif %}
+    {% if can('assets.add') %}<a href="{{ url_for('assets.create') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> Record asset</a>{% endif %}
+  </div>
+</div>
+<form class="card p-3 mb-3 filter-bar">
+  <div class="row g-2">
+    <div class="col-lg-3"><input name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="Search tag, serial, name, brand…"></div>
+    <div class="col-6 col-lg-2"><select name="asset_class" class="form-select">{{ options(choices.ASSET_CLASSES, args.get('asset_class'), 'All types') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="category" class="form-select">{{ options(cats, args.get('category'), 'All categories') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="condition" class="form-select">{{ options(choices.ASSET_CONDITIONS, args.get('condition'), 'Any condition') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="status" class="form-select">{{ options(choices.ASSET_STATUSES, args.get('status'), 'Any status') }}</select></div>
+    {% if current_user.sees_all_sites %}<div class="col-lg-3"><select name="site" class="form-select">{{ site_options(sites, args.get('site')) }}</select></div>{% endif %}
+    <div class="col-6 col-lg-2"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="unverified" value="1" id="unv" {% if args.get('unverified') %}checked{% endif %}><label class="form-check-label small" for="unv">Not verified</label></div></div>
+    <div class="col-6 col-lg-1"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i></button></div>
+    <div class="col-6 col-lg-1"><a href="{{ url_for('assets.index') }}" class="btn btn-light w-100">Clear</a></div>
+  </div>
+</form>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th></th><th>Tag / serial</th><th>Asset</th><th>Category</th>{% if current_user.sees_all_sites %}<th>Site</th>{% endif %}<th>Condition</th><th>Status</th><th>Last update</th><th>Verified</th></tr></thead>
+      <tbody>
+      {% for a in page.items %}
+        <tr onclick="location.href='{{ url_for('assets.view', asset_id=a.id) }}'" style="cursor:pointer">
+          <td>{% if a.photo %}<img src="{{ url_for('main.uploaded_file', filename=a.photo) }}" class="thumb" alt="">{% else %}<span class="thumb d-inline-flex align-items-center justify-content-center bg-light text-muted"><i class="fa-solid fa-image"></i></span>{% endif %}</td>
+          <td><div class="fw-semibold">{{ a.tag_number }}</div><div class="small text-muted">{{ a.serial_number or '—' }}</div></td>
+          <td><div>{{ a.name }}</div><div class="small text-muted">{{ a.brand or '' }} {{ a.model or '' }}{% if a.location %} · {{ a.location }}{% endif %}</div></td>
+          <td class="small">{{ label(cats, a.category) }}</td>
+          {% if current_user.sees_all_sites %}<td class="small">{{ a.site.name if a.site else '—' }}</td>{% endif %}
+          <td>{{ badge(a.condition, choices.ASSET_CONDITIONS) }}</td>
+          <td>{{ badge(a.status, choices.ASSET_STATUSES) }}</td>
+          <td class="small">{{ a.updated_at|d }}<div class="text-muted">{{ a.updated_by.full_name if a.updated_by else '' }}</div></td>
+          <td class="small">{% if a.verified_at %}<i class="fa-solid fa-circle-check text-success"></i> {{ a.verified_at|d }}{% else %}<span class="text-muted">No</span>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9">{{ empty('No assets found.', 'fa-laptop') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{ pagination(page, 'assets.index') }}
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, empty with context %}
+{% block title %}My attendance{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 page-title mb-0">My attendance</h1>
+  {% if can_any('attendance.timesheet', 'attendance.view_all') %}
+  <form class="d-flex gap-2" method="get" id="tsForm">
+    <select class="form-select" name="ym" onchange="const [y,m]=this.value.split('-'); location.href='?year='+y+'&month='+m">
+      {% for y, m, text in months %}<option value="{{ y }}-{{ m }}" {% if y == year and m == month %}selected{% endif %}>{{ text }}</option>{% endfor %}
+    </select>
+    <a href="{{ url_for('attendance.timesheet', fmt='xlsx', year=year, month=month) }}" class="btn btn-success text-nowrap"><i class="fa-solid fa-file-excel me-1"></i> Timesheet</a>
+    <a href="{{ url_for('attendance.timesheet', fmt='csv', year=year, month=month) }}" class="btn btn-outline-success">CSV</a>
+  </form>
+  {% endif %}
+</div>
+
+{% if can('attendance.clock') %}
+<div class="clock-card p-4 mb-4" id="clockout">
+  <div class="row align-items-center g-3">
+    <div class="col-md-4">
+      <div class="small opacity-75">Today, {{ now().strftime('%A %d %B') }}</div>
+      <div class="d-flex gap-4 mt-1">
+        <div><div class="small opacity-75">Clock in</div><div class="fs-4 fw-bold">{{ today_rec.clock_in|t if today_rec else '—' }}</div></div>
+        <div><div class="small opacity-75">Clock out</div><div class="fs-4 fw-bold">{{ today_rec.clock_out|t if today_rec else '—' }}</div></div>
+      </div>
+    </div>
+    <div class="col-md-8">
+      {% if not today_rec or not today_rec.clock_in %}
+      <form method="post" action="{{ url_for('attendance.clock_in') }}" data-geo>{{ csrf() }}<input type="hidden" name="lat"><input type="hidden" name="lng">
+        <button class="btn btn-warning btn-lg"><i class="fa-solid fa-play me-1"></i> Clock in</button><div data-geo-status></div></form>
+      {% elif not today_rec.clock_out %}
+      <form method="post" action="{{ url_for('attendance.clock_out') }}" data-geo>{{ csrf() }}<input type="hidden" name="lat"><input type="hidden" name="lng">
+        {% if now().strftime('%H:%M') < early_cutoff %}
+        <label class="form-label small">You are leaving before {{ early_cutoff }}. Reason for leaving early *</label>
+        <textarea name="early_reason" rows="2" class="form-control mb-2" required minlength="5" placeholder="e.g. Doctor's appointment, approved by line manager"></textarea>
+        {% endif %}
+        <button class="btn btn-light btn-lg"><i class="fa-solid fa-stop me-1"></i> Clock out</button><div data-geo-status></div></form>
+      {% else %}
+      <div class="fs-5"><i class="fa-solid fa-circle-check me-1"></i> You worked {{ today_rec.hours }} h today.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between"><span>{{ month_name }} {{ year }}</span><span>Total: {{ total }} h</span></div>
+  <div class="table-responsive">
+    <table class="table mb-0">
+      <thead><tr><th>Date</th><th>Clock in</th><th>Clock out</th><th>Hours</th><th>Reason for leaving early</th></tr></thead>
+      <tbody>
+      {% for r in records %}
+        <tr><td>{{ r.work_date.strftime('%a %d %b') }}</td><td>{{ r.clock_in|t }}</td><td>{{ r.clock_out|t }}</td><td>{{ r.hours if r.hours is not none else '—' }}</td><td class="small">{{ r.early_reason or '' }}</td></tr>
+      {% else %}<tr><td colspan="5">{{ empty('No attendance records this month.', 'fa-clock') }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

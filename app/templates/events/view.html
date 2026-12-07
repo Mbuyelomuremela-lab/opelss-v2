@@ -1,0 +1,111 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge, options, empty with context %}
+{% block title %}{{ ev.title }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('events.index') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Events & campaigns</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+  <div><div class="small text-muted">{{ label(choices.EVENT_TYPES, ev.event_type) }}</div><h1 class="h3 page-title mb-0">{{ ev.title }}</h1>
+    <div class="text-muted small">{{ ev.start_at|dt }} – {{ ev.end_at|dt }} · {{ ev.venue or (ev.site.name if ev.site else '') }}</div></div>
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    {{ badge(ev.status, choices.EVENT_STATUSES) }}
+    {% if can('events.edit') %}<a href="{{ url_for('events.edit', event_id=ev.id) }}" class="btn btn-sm btn-primary"><i class="fa-solid fa-pen"></i> Edit</a>{% endif %}
+    {% if can('events.delete') %}<form method="post" action="{{ url_for('events.delete', event_id=ev.id) }}" data-confirm="Delete this {{ ev.event_type }} with its documents and equipment bookings?">{{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>{% endif %}
+  </div>
+</div>
+
+<div class="card p-3 mb-3">
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <span class="small text-muted me-2">Workflow:</span>
+    {% if ev.status in ('draft', 'declined') and can_any('events.create', 'events.edit') %}
+    <form method="post" action="{{ url_for('events.change_status', event_id=ev.id) }}">{{ csrf() }}<button name="action" value="submit" class="btn btn-sm btn-success"><i class="fa-solid fa-paper-plane me-1"></i> Send for approval</button></form>
+    {% endif %}
+    {% if ev.status == 'submitted' and can('events.approve') %}
+    <form method="post" action="{{ url_for('events.change_status', event_id=ev.id) }}" class="d-flex gap-2 flex-wrap">{{ csrf() }}
+      <input name="note" class="form-control form-control-sm" style="min-width:260px" placeholder="Comment (required when declining)">
+      <button name="action" value="approve" class="btn btn-sm btn-success">Approve</button>
+      <button name="action" value="decline" class="btn btn-sm btn-outline-danger">Decline</button></form>
+    {% elif ev.status == 'submitted' %}<span class="small text-muted">Waiting for approval.</span>{% endif %}
+    {% if can('events.edit') %}
+    <form method="post" action="{{ url_for('events.change_status', event_id=ev.id) }}" class="d-flex gap-2">{{ csrf() }}
+      {% if ev.status == 'approved' %}<button name="action" value="start" class="btn btn-sm btn-primary">Mark in progress</button>{% endif %}
+      {% if ev.status in ('approved', 'in_progress') %}<button name="action" value="complete" class="btn btn-sm btn-outline-success">Mark completed</button>{% endif %}
+      {% if ev.status not in ('completed', 'cancelled') %}<button name="action" value="cancel" class="btn btn-sm btn-outline-secondary" onclick="return confirm('Cancel this plan?')">Cancel</button>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+  {% if ev.reviewed_at %}<div class="small mt-2 text-muted">{{ label(choices.EVENT_STATUSES, 'approved' if ev.status != 'declined' else 'declined') }} by {{ ev.reviewed_by.full_name if ev.reviewed_by else '—' }} on {{ ev.reviewed_at|dt }}{% if ev.review_note %}: “{{ ev.review_note }}”{% endif %}</div>{% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card p-4 mb-3">
+      <dl class="row small mb-0">
+        <dt class="col-sm-4">Budget</dt><dd class="col-sm-8">{{ 'R {:,.2f}'.format(ev.budget_amount) if ev.budget_amount is not none else '—' }}</dd>
+        <dt class="col-sm-4">Audience</dt><dd class="col-sm-8">{{ ev.target_audience or '—' }}</dd>
+        <dt class="col-sm-4">Attendance</dt><dd class="col-sm-8">expected {{ ev.expected_attendance or '—' }} · actual {{ ev.actual_attendance or '—' }}</dd>
+        <dt class="col-sm-4">Created by</dt><dd class="col-sm-8">{{ ev.created_by.full_name if ev.created_by else '—' }} · {{ ev.created_at|dt }}</dd>
+        <dt class="col-sm-4">Description</dt><dd class="col-sm-8" style="white-space:pre-line">{{ ev.description or '—' }}</dd>
+        <dt class="col-sm-4">Objectives</dt><dd class="col-sm-8" style="white-space:pre-line">{{ ev.objectives or '—' }}</dd>
+        <dt class="col-sm-4">Resources</dt><dd class="col-sm-8" style="white-space:pre-line">{{ ev.resources_needed or '—' }}</dd>
+      </dl>
+    </div>
+
+    <div class="card mb-3" id="documents">
+      <div class="card-header">Plans, reports & documents</div>
+      <ul class="list-group list-group-flush">
+        {% for doc in ev.documents %}
+        <li class="list-group-item d-flex justify-content-between align-items-center small">
+          <span><span class="badge text-bg-light">{{ label(choices.EVENT_DOC_KINDS, doc.kind) }}</span>
+            <a href="{{ url_for('main.uploaded_file', filename=doc.filename) }}" target="_blank">{{ doc.original_name }}</a>
+            <span class="text-muted">· {{ doc.uploaded_by.full_name if doc.uploaded_by else '' }}, {{ doc.uploaded_at|d }}</span></span>
+          {% if can('events.edit') %}<form method="post" action="{{ url_for('events.delete_document', doc_id=doc.id) }}" data-confirm="Remove this file?">{{ csrf() }}<button class="btn btn-sm btn-link text-danger"><i class="fa-solid fa-xmark"></i></button></form>{% endif %}
+        </li>
+        {% else %}<li class="list-group-item small text-muted">No documents uploaded.</li>{% endfor %}
+      </ul>
+      {% if can('events.edit') %}
+      <form method="post" action="{{ url_for('events.upload_document', event_id=ev.id) }}" enctype="multipart/form-data" class="card-body border-top d-flex flex-wrap gap-2">
+        {{ csrf() }}
+        <select name="kind" class="form-select form-select-sm" style="max-width:220px">{{ options(choices.EVENT_DOC_KINDS, 'report' if ev.status in ('completed','in_progress') else 'plan') }}</select>
+        <input type="file" name="files" multiple class="form-control form-control-sm" style="max-width:300px" required>
+        <button class="btn btn-sm btn-primary"><i class="fa-solid fa-upload"></i> Upload</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card mb-3" id="equipment">
+      <div class="card-header">Equipment booked</div>
+      <ul class="list-group list-group-flush">
+        {% for ea in ev.equipment %}
+        <li class="list-group-item d-flex justify-content-between align-items-center small">
+          <span><a href="{{ url_for('assets.view', asset_id=ea.asset.id) }}">{{ ea.asset.tag_number }}</a> · {{ ea.asset.name }}
+            <span class="text-muted">{% if ea.returned_at %}returned {{ ea.returned_at|d }}{% else %}booked {{ ea.booked_at|d }}{% endif %}</span></span>
+          {% if not ea.returned_at and can('events.edit') %}<form method="post" action="{{ url_for('events.return_equipment', booking_id=ea.id) }}">{{ csrf() }}<button class="btn btn-sm btn-outline-success">Returned</button></form>{% endif %}
+        </li>
+        {% else %}<li class="list-group-item small text-muted">No equipment booked. Booked items can't be requested by others until returned.</li>{% endfor %}
+      </ul>
+      {% if can('events.edit') and ev.status not in ('completed', 'cancelled', 'declined') %}
+      <form method="post" action="{{ url_for('events.book_equipment', event_id=ev.id) }}" class="card-body border-top">
+        {{ csrf() }}
+        <select name="asset_ids" multiple size="5" class="form-select form-select-sm mb-2">
+          {% for a in available %}<option value="{{ a.id }}">{{ a.tag_number }} · {{ a.name }} ({{ a.site.name if a.site else '' }})</option>{% endfor %}
+        </select>
+        <button class="btn btn-sm btn-primary" {% if not available %}disabled{% endif %}><i class="fa-solid fa-plus"></i> Book selected</button>
+        <span class="small text-muted ms-2">Hold Ctrl to choose several.</span>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="card" id="tasks">
+      <div class="card-header d-flex justify-content-between"><span>Tasks</span>{% if can('tasks.assign') %}<a href="{{ url_for('events.task_create', event=ev.id) }}" class="small">+ Assign task</a>{% endif %}</div>
+      <ul class="list-group list-group-flush">
+        {% for t in ev.tasks %}
+        <li class="list-group-item d-flex justify-content-between small"><a href="{{ url_for('events.task_view', task_id=t.id) }}">{{ t.title }}</a>
+          <span>{{ t.assigned_to.full_name if t.assigned_to else '' }} {{ badge(t.status, choices.TASK_STATUSES) }}</span></li>
+        {% else %}<li class="list-group-item small text-muted">No tasks yet.</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

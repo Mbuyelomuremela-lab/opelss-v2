@@ -1,0 +1,49 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, options, site_options, pagination, empty with context %}
+{% block title %}Visitors{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div><h1 class="h3 page-title mb-0">Visitors</h1>
+    <div class="small text-muted">{{ stats.today }} visitor{{ 's' if stats.today != 1 }} today · {{ stats.on_site }} still signed in</div></div>
+  <div class="d-flex gap-2">
+    {% if can('reports.export') %}<a href="{{ url_for('reports.export', dataset='visitors', fmt='xlsx', **{'from': args.get('from', ''), 'to': args.get('to', '')}) }}" class="btn btn-outline-success"><i class="fa-solid fa-file-excel me-1"></i> Export</a>{% endif %}
+    {% if can('visitors.add') %}<a href="{{ url_for('visitors.create') }}" class="btn btn-primary"><i class="fa-solid fa-user-plus me-1"></i> Record visitor</a>{% endif %}
+  </div>
+</div>
+<form class="card p-3 mb-3 filter-bar">
+  <div class="row g-2">
+    <div class="col-lg-3"><input name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="Name, number, school…"></div>
+    <div class="col-6 col-lg-2"><select name="visitor_type" class="form-select">{{ options(choices.VISITOR_TYPES, args.get('visitor_type'), 'All types') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="purpose" class="form-select">{{ options(choices.VISIT_PURPOSES, args.get('purpose'), 'All purposes') }}</select></div>
+    {% if current_user.sees_all_sites %}<div class="col-lg-2"><select name="site" class="form-select">{{ site_options(sites, args.get('site')) }}</select></div>{% endif %}
+    <div class="col-6 col-lg-1"><input type="date" name="from" value="{{ args.get('from', '') }}" class="form-control" title="From"></div>
+    <div class="col-6 col-lg-1"><input type="date" name="to" value="{{ args.get('to', '') }}" class="form-control" title="To"></div>
+    <div class="col-6 col-lg-1"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i></button></div>
+    <div class="col-6 col-lg-1"><a href="{{ url_for('visitors.index', on_site=1) }}" class="btn btn-light w-100 text-nowrap" title="Still signed in today">On site</a></div>
+  </div>
+</form>
+<div class="card"><div class="table-responsive">
+  <table class="table table-hover mb-0">
+    <thead><tr><th>Time in / out</th><th>Visitor</th><th>Type</th><th>Purpose</th>{% if current_user.sees_all_sites %}<th>Site</th>{% endif %}<th>Recorded by</th><th></th></tr></thead>
+    <tbody>
+    {% for v in page.items %}
+      <tr>
+        <td class="small text-nowrap">{{ v.time_in|d }}<div>{{ v.time_in|t }} – {{ v.time_out|t if v.time_out else '…' }}</div></td>
+        <td><div class="fw-semibold">{{ v.full_name }}{% if v.group_size > 1 %} <span class="badge text-bg-light">+{{ v.group_size - 1 }}</span>{% endif %}</div>
+          <div class="small text-muted">{{ v.student_number or '' }} {{ v.organisation or '' }}</div></td>
+        <td class="small">{{ label(choices.VISITOR_TYPES, v.visitor_type) }}</td>
+        <td class="small">{{ label(choices.VISIT_PURPOSES, v.purpose) }}{% if v.purpose_detail %}<div class="text-muted">{{ v.purpose_detail }}</div>{% endif %}</td>
+        {% if current_user.sees_all_sites %}<td class="small">{{ v.site.name if v.site else '—' }}</td>{% endif %}
+        <td class="small">{% if v.self_registered %}<span class="badge text-bg-light">Self-registered</span>{% else %}{{ v.recorded_by.full_name if v.recorded_by else '—' }}{% endif %}</td>
+        <td class="text-end text-nowrap">
+          {% if can('visitors.edit') and not v.time_out %}<form method="post" action="{{ url_for('visitors.sign_out', visitor_id=v.id) }}" class="d-inline">{{ csrf() }}<button class="btn btn-sm btn-outline-success" title="Sign out"><i class="fa-solid fa-door-open"></i></button></form>{% endif %}
+          {% if can('visitors.edit') %}<a href="{{ url_for('visitors.edit', visitor_id=v.id) }}" class="btn btn-sm btn-light" title="Edit"><i class="fa-solid fa-pen"></i></a>{% endif %}
+          {% if can('visitors.delete') %}<form method="post" action="{{ url_for('visitors.delete', visitor_id=v.id) }}" class="d-inline" data-confirm="Delete this visitor record?">{{ csrf() }}<button class="btn btn-sm btn-light text-danger" title="Delete"><i class="fa-solid fa-trash"></i></button></form>{% endif %}
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="7">{{ empty('No visitors found.', 'fa-people-arrows') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{{ pagination(page, 'visitors.index') }}
+{% endblock %}

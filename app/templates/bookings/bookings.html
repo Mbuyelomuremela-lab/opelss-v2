@@ -1,0 +1,50 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge, options, site_options, pagination, empty with context %}
+{% block title %}Student bookings{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div><h1 class="h3 page-title mb-0">Student bookings</h1>
+    <div class="small text-muted">Track each student from booking until their micro-teaching lesson is completed.{% if not current_user.sees_all_sites %} Showing bookings at {{ current_user.site.name if current_user.site else 'your site' }}.{% endif %}</div></div>
+  {% if can('reports.export') %}<a href="{{ url_for('reports.export', dataset='bookings', fmt='xlsx') }}" class="btn btn-outline-success"><i class="fa-solid fa-file-excel me-1"></i> Export</a>{% endif %}
+</div>
+<div class="row g-2 mb-3">
+  {% for v, t in choices.BOOKING_STATUSES %}
+  <div class="col-6 col-lg-3"><a href="{{ url_for('bookings.bookings', status=v) }}" class="stat-card d-block text-reset {{ 'border border-2 border-primary' if args.get('status') == v }}">
+    <div class="stat-value">{{ counts[v] }}</div><div class="stat-label">{{ t }}</div></a></div>
+  {% endfor %}
+</div>
+<form class="card p-3 mb-3 filter-bar">
+  <div class="row g-2">
+    <div class="col-lg-3"><input name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="Name, student no., e-mail, ref"></div>
+    <div class="col-6 col-lg-2"><select name="status" class="form-select">{{ options(choices.BOOKING_STATUSES, args.get('status'), 'Any status') }}</select></div>
+    <div class="col-6 col-lg-3"><select name="site" class="form-select">{{ site_options(sites, args.get('site'), 'All venues') }}</select></div>
+    <div class="col-6 col-lg-1"><input type="date" name="from" value="{{ args.get('from', '') }}" class="form-control" title="Lesson from"></div>
+    <div class="col-6 col-lg-1"><input type="date" name="to" value="{{ args.get('to', '') }}" class="form-control" title="Lesson to"></div>
+    <div class="col-6 col-lg-1"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="rescheduled" value="1" id="rs" {% if args.get('rescheduled') %}checked{% endif %}><label class="form-check-label small" for="rs">Rescheduled</label></div></div>
+    <div class="col-6 col-lg-1"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i></button></div>
+  </div>
+</form>
+<div class="card"><div class="table-responsive">
+  <table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>Student</th><th>Venue & date</th><th>Status</th><th>Reschedules used</th><th class="text-end">Mark</th></tr></thead>
+    <tbody>
+    {% for b in page.items %}
+      <tr>
+        <td><a href="{{ url_for('bookings.booking_view', booking_id=b.id) }}" class="fw-semibold">{{ b.full_name }}</a><div class="small text-muted">{{ b.student_number }} · {{ b.reference }}</div></td>
+        <td class="small">{% if b.slot %}{{ b.slot.site.name }}<div class="text-muted">{{ b.slot.date.strftime('%a %d %b %Y') }} {{ b.slot.start_time|t }}</div>{% else %}—{% endif %}</td>
+        <td>{{ badge(b.status, choices.BOOKING_STATUSES) }}</td>
+        <td><span class="badge text-bg-{{ 'danger' if b.reschedule_count >= max_reschedules else ('warning' if b.reschedule_count else 'light') }}">{{ b.reschedule_count }} / {{ max_reschedules }}</span></td>
+        <td class="text-end text-nowrap">
+          {% if can('bookings.mark') and b.status != 'cancelled' and b.slot and b.slot.date <= now().date() %}
+          <form method="post" action="{{ url_for('bookings.mark', booking_id=b.id) }}" class="d-inline">{{ csrf() }}
+            <button name="status" value="attended" class="btn btn-sm {{ 'btn-success' if b.status == 'attended' else 'btn-outline-success' }}">Attended</button>
+            <button name="status" value="absent" class="btn btn-sm {{ 'btn-danger' if b.status == 'absent' else 'btn-outline-danger' }}">Absent</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="5">{{ empty('No bookings found.', 'fa-user-graduate') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{{ pagination(page, 'bookings.bookings') }}
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, site_options with context %}
+{% block title %}{{ user.full_name if user else 'New account' }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('admin.users') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Staff accounts</a>
+<h1 class="h3 page-title mt-2 mb-3">{{ user.full_name if user else 'New staff account' }}</h1>
+{% set editable = (not user) or (can('users.edit') and (current_user.is_admin or not user.is_admin)) %}
+<form method="post" class="card p-4 mb-3" style="max-width:920px">
+  {{ csrf() }}
+  <fieldset {% if not editable %}disabled{% endif %}>
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">Full name *</label><input name="full_name" class="form-control" value="{{ form.get('full_name') or '' }}" required></div>
+    <div class="col-md-6"><label class="form-label">Login e-mail *</label><input type="email" name="primary_email" class="form-control" value="{{ form.get('primary_email') or '' }}" required></div>
+    <div class="col-md-4"><label class="form-label">Cellphone</label><input name="cellphone_number" class="form-control" value="{{ form.get('cellphone_number') or '' }}"></div>
+    <div class="col-md-4"><label class="form-label">Role</label><select name="role_id" class="form-select"><option value="">No role</option>
+      {% for r in roles %}<option value="{{ r.id }}" {% if form.get('role_id') == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label">Workplace (site)</label><select name="site_id" class="form-select">{{ site_options(sites, form.get('site_id'), 'None') }}</select></div>
+    {% if current_user.is_admin and (not user or user.id != current_user.id) %}
+    <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_admin" value="1" id="adm" {% if form.get('is_admin') %}checked{% endif %}>
+      <label class="form-check-label" for="adm">System administrator (all permissions)</label></div></div>
+    {% endif %}
+  </div>
+  {% if not user %}<p class="small text-muted mt-3 mb-0">A temporary password is generated and shown once after saving. The person must change it at first login.</p>{% endif %}
+  <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button></div>
+  </fieldset>
+</form>
+
+{% if user and can('permissions.grant') and (current_user.is_admin or not user.is_admin) %}
+<form method="post" action="{{ url_for('admin.user_permissions', user_id=user.id) }}" class="card p-4 mb-3" id="permissions">
+  {{ csrf() }}
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h6 mb-0">Personal permissions</h2><button class="btn btn-sm btn-primary">Save permissions</button>
+  </div>
+  <p class="small text-muted">Granted on top of the role <strong>{{ user.role.name if user.role else '(none)' }}</strong>. Ticks marked "from role" already apply through the role; untick only personal extras here. Greyed options are ones you are not allowed to grant.</p>
+  {% if user.is_admin %}<div class="alert alert-info small">This account is a system administrator and already has every permission.</div>{% endif %}
+  {% with checked=extra_codes, inherited=role_codes %}{% include "admin/_perm_matrix.html" %}{% endwith %}
+</form>
+{% endif %}
+
+{% if recent %}
+<div class="card">
+  <div class="card-header">Recent attendance</div>
+  <table class="table mb-0 small"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Early reason</th></tr></thead><tbody>
+  {% for r in recent %}<tr><td>{{ r.work_date|d }}</td><td>{{ r.clock_in|t }}</td><td>{{ r.clock_out|t }}</td><td>{{ r.hours or '—' }}</td><td>{{ r.early_reason or '' }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+{% endblock %}

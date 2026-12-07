@@ -1,20 +1,110 @@
-from flask import Blueprint, request, render_template, redirect, url_for
+from urllib.parse import urlparse
 
+from flask import Blueprint, request, render_template, redirect, url_for, flash, session, current_app
+from flask_login import login_user, logout_user, login_required, current_user
 
-from .user import user_bp
+from app.extensions import db
+from app.models import User, AuditLog
+from app.utils.helpers import distance_m, parse_float
+from app.utils.timeutil import now
 
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth", template_folder="templates")
 
 
+def _safe_next(target):
+    if target and urlparse(target).netloc == "" and target.startswith("/") and not target.startswith("//"):
+        return target
+    return None
+
+
+def check_geofence(user, lat, lng):
+    """Return an error message when a site-based user is outside their site's radius."""
+    if not user.requires_geofence:
+        return None
+    site = user.site
+    if site is None:
+        return "Your account is not assigned to a support hub or region. Contact an administrator."
+    if not site.has_coordinates:
+        return f"GPS coordinates for {site.name} are not set yet. Ask an administrator to set them."
+    if lat is None or lng is None:
+        return "Your location is needed to log in. Allow location access in your browser and try again."
+    radius = site.radius_m or current_app.config["DEFAULT_GEOFENCE_RADIUS_M"]
+    dist = distance_m(lat, lng, site.latitude, site.longitude)
+    if dist > radius:
+        return (f"Login denied: you are about {dist:,.0f} m from {site.name}. "
+                f"You can only log in within {radius} m of your workplace.")
+    return None
+
+
 @auth_bp.route("/login", methods=["GET","POST"])
 def login():
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard.index"))
     if request.method == "GET":
         return render_template("staff/login.html")
-    if request.method == "POST":
-        return redirect(url_for("user.staff_dashboard"))
+
+    email = (request.form.get("email") or "").strip().lower()
+    password = request.form.get("password") or ""
+    lat, lng = parse_float(request.form.get("lat")), parse_float(request.form.get("lng"))
+
+    user = User.query.filter_by(primary_email=email).first()
+    if user is None or not user.check_password(password):
+        flash("Incorrect e-mail or password.", "danger")
+        return render_template("staff/login.html", email=email), 401
+    if not user.active:
+        flash("Your account is deactivated. Contact an administrator.", "danger")
+        return render_template("staff/login.html", email=email), 403
+
+    error = check_geofence(user, lat, lng)
+    if error:
+        db.session.add(AuditLog(user_id=user.id, action="login.denied_location", target=user.primary_email,
+                                details=f"{error} (lat={lat}, lng={lng})"))
+        db.session.commit()
+        flash(error, "danger")
+        return render_template("staff/login.html", email=email), 403
+
+    session.clear()
+    login_user(user)
+    session.permanent = True
+    session["login_lat"], session["login_lng"] = lat, lng
+    user.last_login_at = now()
+    db.session.commit()
+
+    if user.must_change_password:
+        flash("Please set a new password before you continue.", "warning")
+        return redirect(url_for("auth.change_password"))
+    return redirect(_safe_next(request.args.get("next")) or url_for("dashboard.index"))
 
 
-@auth_bp.route("/logout")
+@auth_bp.route("/logout", methods=["GET", "POST"])
 def logout():
+    logout_user()
+    session.clear()
+    flash("You have been logged out.", "info")
     return redirect(url_for("main.home"))
+
+
+@auth_bp.route("/change-password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    if request.method == "POST":
+        current = request.form.get("current_password") or ""
+        new = request.form.get("new_password") or ""
+        confirm = request.form.get("confirm_password") or ""
+        if not current_user.check_password(current):
+            flash("Your current password is not correct.", "danger")
+        elif len(new) < 8 or new.isdigit() or new.isalpha():
+            flash("Use at least 8 characters with letters and numbers.", "danger")
+        elif new != confirm:
+            flash("The new passwords do not match.", "danger")
+        elif new == current:
+            flash("Choose a password different from the current one.", "danger")
+        else:
+            current_user.set_password(new)
+            current_user.must_change_password = False
+            db.session.add(AuditLog(user_id=current_user.id, action="password.changed", target=current_user.primary_email))
+            db.session.commit()
+            flash("Password updated.", "success")
+            return redirect(url_for("user.profile"))
+    return render_template("profile/change_password.html")

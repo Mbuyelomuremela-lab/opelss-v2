@@ -1,0 +1,40 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge, empty with context %}
+{% block title %}Slot{% endblock %}
+{% block content %}
+<a href="{{ url_for('bookings.slots') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Slots</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+  <div><h1 class="h3 page-title mb-0">{{ slot.date.strftime('%A %d %B %Y') }}, {{ slot.start_time|t }} – {{ slot.end_time|t }}</h1>
+    <div class="text-muted">{{ slot.site.name }} · {{ slot.seats_taken }} booked of {{ slot.capacity }} · <strong>{{ slot.seats_available }}</strong> available{% if not slot.active %} · <span class="text-danger">closed</span>{% endif %}</div></div>
+  {% if can('bookings.manage_slots') %}
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('bookings.slot_edit', slot_id=slot.id) }}" class="btn btn-primary"><i class="fa-solid fa-pen me-1"></i> Edit</a>
+    <form method="post" action="{{ url_for('bookings.slot_delete', slot_id=slot.id) }}" data-confirm="Delete this slot?">{{ csrf() }}<button class="btn btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>
+  </div>
+  {% endif %}
+</div>
+<div class="card"><div class="table-responsive">
+  <table class="table mb-0 align-middle">
+    <thead><tr><th>Student</th><th>Contact</th><th>Status</th><th>Reschedules</th><th>Marked by</th><th class="text-end">Attendance</th></tr></thead>
+    <tbody>
+    {% for b in bookings %}
+      <tr class="{{ 'opacity-50' if b.status == 'cancelled' }}">
+        <td><a href="{{ url_for('bookings.booking_view', booking_id=b.id) }}" class="fw-semibold">{{ b.full_name }}</a><div class="small text-muted">{{ b.student_number }}{% if b.module_code %} · {{ b.module_code }}{% endif %}</div></td>
+        <td class="small">{{ b.email }}<div>{{ b.phone or '' }}</div></td>
+        <td>{{ badge(b.status, choices.BOOKING_STATUSES) }}</td>
+        <td class="small">{{ b.reschedule_count }} / 3</td>
+        <td class="small">{{ b.marked_by.full_name if b.marked_by else '—' }}<div class="text-muted">{{ b.marked_at|dt if b.marked_at else '' }}</div></td>
+        <td class="text-end text-nowrap">
+          {% if can('bookings.mark') and b.status != 'cancelled' %}
+          <form method="post" action="{{ url_for('bookings.mark', booking_id=b.id) }}" class="d-inline">{{ csrf() }}
+            <button name="status" value="attended" class="btn btn-sm {{ 'btn-success' if b.status == 'attended' else 'btn-outline-success' }}">Attended</button>
+            <button name="status" value="absent" class="btn btn-sm {{ 'btn-danger' if b.status == 'absent' else 'btn-outline-danger' }}">Absent</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="6">{{ empty('No students booked on this slot yet.', 'fa-user-graduate') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{% endblock %}

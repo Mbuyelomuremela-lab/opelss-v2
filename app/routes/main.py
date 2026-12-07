@@ -1,4 +1,10 @@
-from flask import Blueprint, render_template
+import os
+
+from flask import Blueprint, render_template, send_from_directory, abort, current_app
+from flask_login import login_required
+
+from app.models import Site
+from app.models.choices import PROVINCES
 
 
 main_bp = Blueprint("main", __name__, url_prefix="/", template_folder="templates")
@@ -6,4 +12,26 @@ main_bp = Blueprint("main", __name__, url_prefix="/", template_folder="templates
 
 @main_bp.route("/")
 def home():
-    return render_template("base.html")
+    sites = Site.query.filter(Site.active.is_(True), Site.site_type != "hq").all()
+    provinces = len({s.province for s in sites if s.province})
+    return render_template("home.html", site_count=len(sites), province_count=provinces)
+
+
+@main_bp.route("/support-hubs")
+def support_hubs():
+    sites = (Site.query.filter(Site.active.is_(True), Site.site_type != "hq")
+             .order_by(Site.province, Site.name).all())
+    by_province = {}
+    for s in sites:
+        by_province.setdefault(s.province, []).append(s)
+    return render_template("support_hubs.html", by_province=by_province, provinces=dict(PROVINCES))
+
+
+@main_bp.route("/files/<path:filename>")
+@login_required
+def uploaded_file(filename):
+    root = current_app.config["UPLOAD_FOLDER"]
+    full = os.path.normpath(os.path.join(root, filename))
+    if not full.startswith(os.path.normpath(root)) or not os.path.isfile(full):
+        abort(404)
+    return send_from_directory(root, filename)

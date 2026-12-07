@@ -1,0 +1,30 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, options, site_options with context %}
+{% block title %}{{ 'Edit visitor' if visitor else 'Record visitor' }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('visitors.index') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Visitors</a>
+<h1 class="h3 page-title mt-2 mb-3">{{ 'Edit visitor' if visitor else 'Record a visitor' }}</h1>
+<form method="post" class="card p-4" style="max-width:920px">
+  {{ csrf() }}
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">Site *</label><select name="site_id" class="form-select" required>{{ site_options(sites, form.get('site_id'), 'Choose') }}</select></div>
+    <div class="col-md-6"><label class="form-label">Visitor type *</label><select name="visitor_type" class="form-select" required>{{ options(choices.VISITOR_TYPES, form.get('visitor_type'), 'Choose') }}</select></div>
+    <div class="col-md-6"><label class="form-label">Full name *</label><input name="full_name" class="form-control" value="{{ form.get('full_name') or '' }}" required></div>
+    <div class="col-md-3"><label class="form-label">Student / ID number</label><input name="student_number" class="form-control" value="{{ form.get('student_number') or '' }}"></div>
+    <div class="col-md-3"><label class="form-label">Gender</label><select name="gender" class="form-select">{{ options([('female','Female'),('male','Male'),('other','Other / prefer not to say')], form.get('gender'), '—') }}</select></div>
+    <div class="col-md-4"><label class="form-label">E-mail</label><input type="email" name="email" class="form-control" value="{{ form.get('email') or '' }}"></div>
+    <div class="col-md-4"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ form.get('phone') or '' }}"></div>
+    <div class="col-md-4"><label class="form-label">School / institution</label><input name="organisation" class="form-control" value="{{ form.get('organisation') or '' }}"></div>
+    <div class="col-md-5"><label class="form-label">Purpose *</label><select name="purpose" class="form-select" required>{{ options(choices.VISIT_PURPOSES, form.get('purpose'), 'Choose') }}</select></div>
+    <div class="col-md-5"><label class="form-label">Details</label><input name="purpose_detail" class="form-control" value="{{ form.get('purpose_detail') or '' }}" placeholder="e.g. workshop name, module"></div>
+    <div class="col-md-2"><label class="form-label">Group size</label><input type="number" min="1" name="group_size" class="form-control" value="{{ form.get('group_size') or 1 }}"></div>
+    <div class="col-md-4"><label class="form-label">Time in</label><input type="datetime-local" name="time_in" class="form-control" value="{{ form.get('time_in') or '' }}"></div>
+    <div class="col-md-4"><label class="form-label">Time out</label><input type="datetime-local" name="time_out" class="form-control" value="{{ form.get('time_out') or '' }}"></div>
+    <div class="col-12"><label class="form-label">Notes</label><textarea name="notes" rows="2" class="form-control">{{ form.get('notes') or '' }}</textarea></div>
+  </div>
+  <div class="mt-4 d-flex gap-2">
+    <button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
+    {% if not visitor %}<button class="btn btn-outline-primary" name="another" value="1">Save & record another</button>{% endif %}
+  </div>
+</form>
+{% endblock %}

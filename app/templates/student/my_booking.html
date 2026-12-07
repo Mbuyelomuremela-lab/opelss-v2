@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import csrf, badge with context %}
+{% block title %}My booking{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h3 page-title mb-0">My micro-teaching booking</h1>
+      <form method="post" action="{{ url_for('student.booking_sign_out') }}">{{ csrf() }}<button class="btn btn-sm btn-light">Done</button></form>
+    </div>
+    <div class="card p-4 mb-3">
+      <div class="d-flex justify-content-between flex-wrap gap-2">
+        <div>
+          <div class="small text-muted">Reference {{ booking.reference }}</div>
+          <div class="fs-5 fw-semibold">{{ booking.full_name }} · {{ booking.student_number }}</div>
+        </div>
+        <div>{{ badge(booking.status, choices.BOOKING_STATUSES) }}</div>
+      </div>
+      <hr>
+      {% if booking.slot %}
+      <div class="row small">
+        <div class="col-sm-6"><div class="text-muted">Venue</div><div class="fw-semibold">{{ booking.slot.site.name }}</div><div>{{ booking.slot.site.physical_address or '' }}</div></div>
+        <div class="col-sm-6"><div class="text-muted">Date & time</div><div class="fw-semibold">{{ booking.slot.date.strftime('%A %d %B %Y') }}</div><div>{{ booking.slot.start_time|t }} – {{ booking.slot.end_time|t }}</div></div>
+      </div>
+      {% endif %}
+      {% if booking.status == 'absent' %}
+      <div class="alert alert-warning mt-3 mb-0 small">
+        You were marked <strong>absent</strong>. You may choose a new date and venue
+        <strong>{{ booking.reschedules_left }}</strong> more time{{ 's' if booking.reschedules_left != 1 }} (out of {{ max_reschedules }}).
+      </div>
+      {% elif booking.status == 'attended' %}
+      <div class="alert alert-success mt-3 mb-0 small"><i class="fa-solid fa-circle-check"></i> Your attendance has been recorded. Well done!</div>
+      {% endif %}
+    </div>
+
+    {% if booking.status in ('awaiting', 'cancelled') or (booking.status == 'absent' and booking.reschedules_left) %}
+    <div class="card p-4 mb-3">
+      <h2 class="h6">{{ 'Book a new slot' if booking.status == 'cancelled' else 'Change date / venue' }}</h2>
+      {% if slots %}
+      <form method="post" action="{{ url_for('student.change_booking') }}" data-confirm="Move your booking to the selected slot?">
+        {{ csrf() }}
+        <select name="slot_id" class="form-select mb-2" required>
+          <option value="">Choose a slot</option>
+          {% for s in slots %}<option value="{{ s.id }}">{{ s.date.strftime('%a %d %b %Y') }} {{ s.start_time|t }}–{{ s.end_time|t }} · {{ s.site.name }} ({{ s.seats_available }} seats)</option>{% endfor %}
+        </select>
+        <button class="btn btn-primary">Save change</button>
+        {% if booking.status == 'absent' %}<div class="form-text">This uses 1 of your remaining reschedule opportunities.</div>{% endif %}
+      </form>
+      {% else %}<p class="text-muted small mb-0">No other slots are open right now. Check again later.</p>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if booking.status == 'awaiting' %}
+    <form method="post" action="{{ url_for('student.cancel_booking') }}" data-confirm="Cancel your booking? Your seat will be released." class="mb-4">
+      {{ csrf() }}<button class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-xmark me-1"></i> Cancel booking</button>
+    </form>
+    {% endif %}
+
+    <div class="card p-4">
+      <h2 class="h6">History</h2>
+      <ul class="timeline mb-0">
+        {% for h in booking.history|reverse %}
+        <li><div class="small text-muted">{{ h.created_at|dt }}</div>
+          <div><strong>{{ h.action|replace('_', ' ')|capitalize }}</strong>{% if h.slot_label %} · {{ h.slot_label }} at {{ h.site_name }}{% endif %}</div>
+          {% if h.details %}<div class="small text-muted">{{ h.details }}</div>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

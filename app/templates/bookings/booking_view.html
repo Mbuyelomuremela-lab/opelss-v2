@@ -1,0 +1,68 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge with context %}
+{% block title %}{{ b.full_name }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('bookings.bookings') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Bookings</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+  <div><div class="small text-muted">{{ b.reference }}</div><h1 class="h3 page-title mb-0">{{ b.full_name }}</h1></div>
+  <div>{{ badge(b.status, choices.BOOKING_STATUSES) }}</div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card p-4 mb-3">
+      <dl class="row small mb-0">
+        <dt class="col-5">Student number</dt><dd class="col-7">{{ b.student_number }}</dd>
+        <dt class="col-5">E-mail</dt><dd class="col-7">{{ b.email }}</dd>
+        <dt class="col-5">Phone</dt><dd class="col-7">{{ b.phone or '—' }}</dd>
+        <dt class="col-5">Module</dt><dd class="col-7">{{ b.module_code or '—' }}</dd>
+        <dt class="col-5">Venue</dt><dd class="col-7">{{ b.slot.site.name if b.slot else '—' }}</dd>
+        <dt class="col-5">Lesson</dt><dd class="col-7">{% if b.slot %}<a href="{{ url_for('bookings.slot_view', slot_id=b.slot.id) }}">{{ b.slot.label }}</a>{% else %}—{% endif %}</dd>
+        <dt class="col-5">Reschedules used</dt><dd class="col-7">{{ b.reschedule_count }} of {{ max_reschedules }}</dd>
+        <dt class="col-5">Booked on</dt><dd class="col-7">{{ b.created_at|dt }}</dd>
+        <dt class="col-5">Marked by</dt><dd class="col-7">{{ b.marked_by.full_name if b.marked_by else '—' }} {{ b.marked_at|dt if b.marked_at else '' }}</dd>
+        {% if b.staff_note %}<dt class="col-5">Staff note</dt><dd class="col-7">{{ b.staff_note }}</dd>{% endif %}
+      </dl>
+    </div>
+    {% if can('bookings.mark') and b.status != 'cancelled' %}
+    <form method="post" action="{{ url_for('bookings.mark', booking_id=b.id) }}" class="card p-3 mb-3">{{ csrf() }}
+      <h2 class="h6">Mark attendance</h2>
+      <input name="note" class="form-control form-control-sm mb-2" placeholder="Note (optional)">
+      <div class="d-flex gap-2">
+        <button name="status" value="attended" class="btn btn-success btn-sm flex-fill">Attended</button>
+        <button name="status" value="absent" class="btn btn-danger btn-sm flex-fill">Absent</button>
+        <button name="status" value="awaiting" class="btn btn-light btn-sm flex-fill">Reset</button>
+      </div>
+    </form>
+    {% endif %}
+    {% if can('bookings.override') %}
+    <div class="card p-3">
+      <h2 class="h6">Staff actions</h2>
+      {% if slots %}
+      <form method="post" action="{{ url_for('bookings.move', booking_id=b.id) }}" class="mb-3">{{ csrf() }}
+        <select name="slot_id" class="form-select form-select-sm mb-2" required><option value="">Move to slot…</option>
+          {% for s in slots %}<option value="{{ s.id }}">{{ s.label }} · {{ s.site.name }} ({{ s.seats_available }})</option>{% endfor %}</select>
+        <input name="note" class="form-control form-control-sm mb-2" placeholder="Reason">
+        <button class="btn btn-sm btn-primary">Move booking</button></form>
+      {% endif %}
+      {% if b.reschedule_count > 0 %}
+      <form method="post" action="{{ url_for('bookings.grant_reschedule', booking_id=b.id) }}">{{ csrf() }}
+        <input name="note" class="form-control form-control-sm mb-2" placeholder="Reason for extra opportunity">
+        <button class="btn btn-sm btn-outline-warning">Grant 1 extra reschedule</button></form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="col-lg-7">
+    <div class="card p-4">
+      <h2 class="h6 mb-3">Tracking history</h2>
+      <ul class="timeline mb-0">
+        {% for h in b.history|reverse %}
+        <li class="{{ 'muted' if h.action in ('changed','cancelled') }}"><div class="small text-muted">{{ h.created_at|dt }} · by {{ h.actor }}</div>
+          <div><strong>{{ h.action|replace('_', ' ')|capitalize }}</strong>{% if h.slot_label %} · {{ h.slot_label }} at {{ h.site_name }}{% endif %}</div>
+          {% if h.details %}<div class="small text-muted">{{ h.details }}</div>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

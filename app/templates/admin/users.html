@@ -1,0 +1,52 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, site_options, pagination, avatar, empty with context %}
+{% block title %}Staff accounts{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 page-title mb-0">Staff accounts</h1>
+  {% if can('users.create') %}<a href="{{ url_for('admin.user_create') }}" class="btn btn-primary"><i class="fa-solid fa-user-plus me-1"></i> New account</a>{% endif %}
+</div>
+{% if new_password %}
+<div class="card p-4 mb-3 border border-warning">
+  <h2 class="h6 page-title">Temporary password for {{ new_password.email }}</h2>
+  <p class="small text-muted mb-2">Share it with the person securely. It is shown only once; they must change it at their first login.</p>
+  <div class="password-display d-flex justify-content-between align-items-center"><code>{{ new_password.password }}</code>
+    <button class="btn btn-sm btn-outline-primary" data-copy="{{ new_password.password }}"><i class="fa-regular fa-copy"></i> Copy</button></div>
+</div>
+{% endif %}
+<form class="card p-3 mb-3 filter-bar">
+  <div class="row g-2">
+    <div class="col-lg-4"><input name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="Name, e-mail, phone"></div>
+    <div class="col-6 col-lg-3"><select name="role" class="form-select"><option value="">All roles</option>{% for r in roles %}<option value="{{ r.id }}" {% if args.get('role') == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-lg-3"><select name="site" class="form-select">{{ site_options(sites, args.get('site')) }}</select></div>
+    <div class="col-6 col-lg-1"><div class="form-check mt-2"><input type="checkbox" class="form-check-input" name="inactive" value="1" id="ina" {% if args.get('inactive') %}checked{% endif %}><label class="form-check-label small" for="ina">Inactive</label></div></div>
+    <div class="col-6 col-lg-1"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i></button></div>
+  </div>
+</form>
+<div class="card"><div class="table-responsive">
+  <table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>Name</th><th>Role</th><th>Site</th><th>Last login</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for u in page.items %}
+      <tr>
+        <td><div class="d-flex align-items-center gap-2">{{ avatar(u) }}<div><a href="{{ url_for('admin.user_edit', user_id=u.id) }}" class="fw-semibold">{{ u.full_name or '—' }}</a><div class="small text-muted">{{ u.primary_email }}</div></div></div></td>
+        <td class="small">{{ u.role_name }}{% if u.extra_permissions %} <span class="badge text-bg-light" title="Extra personal permissions">+{{ u.extra_permissions|length }}</span>{% endif %}</td>
+        <td class="small">{{ u.site.name if u.site else '—' }}</td>
+        <td class="small">{{ u.last_login_at|dt }}</td>
+        <td>{% if u.active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}{% if u.must_change_password %} <span class="badge text-bg-warning">Temp password</span>{% endif %}</td>
+        <td class="text-end text-nowrap">
+          {% if can('users.edit') and u.id != current_user.id and (current_user.is_admin or not u.is_admin) %}
+          <form method="post" action="{{ url_for('admin.user_reset_password', user_id=u.id) }}" class="d-inline" data-confirm="Reset the password for {{ u.full_name }}?">{{ csrf() }}<button class="btn btn-sm btn-light" title="Reset password"><i class="fa-solid fa-key"></i></button></form>
+          {% endif %}
+          {% if can('users.deactivate') and u.id != current_user.id and (current_user.is_admin or not u.is_admin) %}
+          <form method="post" action="{{ url_for('admin.user_toggle_active', user_id=u.id) }}" class="d-inline" data-confirm="{{ 'Deactivate' if u.active else 'Activate' }} {{ u.full_name }}?">{{ csrf() }}<button class="btn btn-sm btn-light" title="{{ 'Deactivate' if u.active else 'Activate' }}"><i class="fa-solid {{ 'fa-user-slash' if u.active else 'fa-user-check' }}"></i></button></form>
+          {% endif %}
+          <a href="{{ url_for('admin.user_edit', user_id=u.id) }}" class="btn btn-sm btn-light"><i class="fa-solid fa-chevron-right"></i></a>
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="6">{{ empty('No accounts found.', 'fa-users') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{{ pagination(page, 'admin.users') }}
+{% endblock %}

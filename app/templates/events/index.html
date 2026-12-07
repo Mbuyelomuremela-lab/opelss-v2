@@ -1,0 +1,45 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import badge, options, empty with context %}
+{% block title %}Events & campaigns{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 page-title mb-0">Events & campaigns</h1>
+  <div class="d-flex gap-2">
+    {% if can_any('tasks.view', 'tasks.assign') %}<a href="{{ url_for('events.tasks') }}" class="btn btn-outline-primary"><i class="fa-solid fa-list-check me-1"></i> Tasks</a>{% endif %}
+    {% if can('events.create') %}<a href="{{ url_for('events.create') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> New plan</a>{% endif %}
+  </div>
+</div>
+<div class="row g-2 mb-3">
+  {% for v, t in choices.EVENT_STATUSES %}
+  <div class="col-6 col-md-3 col-xl"><a href="{{ url_for('events.index', status=v, when='all') }}" class="stat-card d-block text-reset {{ 'border border-2 border-primary' if args.get('status') == v }}">
+    <div class="stat-value fs-4">{{ counts[v] }}</div><div class="stat-label">{{ t }}</div></a></div>
+  {% endfor %}
+</div>
+<form class="card p-3 mb-3 filter-bar">
+  <div class="row g-2">
+    <div class="col-lg-4"><input name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="Search title or venue"></div>
+    <div class="col-6 col-lg-2"><select name="type" class="form-select">{{ options(choices.EVENT_TYPES, args.get('type'), 'Events & campaigns') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="status" class="form-select">{{ options(choices.EVENT_STATUSES, args.get('status'), 'Any status') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="when" class="form-select">{{ options([('upcoming','Upcoming & current'),('past','Past'),('all','All dates')], when) }}</select></div>
+    <div class="col-6 col-lg-2"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i> Filter</button></div>
+  </div>
+</form>
+<div class="card"><div class="table-responsive">
+  <table class="table table-hover mb-0">
+    <thead><tr><th>When</th><th>Title</th><th>Type</th><th>Venue</th><th>Budget</th><th>Status</th><th>Owner</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr onclick="location.href='{{ url_for('events.view', event_id=e.id) }}'" style="cursor:pointer">
+        <td class="small text-nowrap">{{ e.start_at|dt }}<div class="text-muted">to {{ e.end_at|dt }}</div></td>
+        <td class="fw-semibold">{{ e.title }}<div class="small text-muted fw-normal">{{ e.documents|length }} doc{{ 's' if e.documents|length != 1 }} · {{ e.tasks|length }} task{{ 's' if e.tasks|length != 1 }}</div></td>
+        <td>{{ label(choices.EVENT_TYPES, e.event_type) }}</td>
+        <td class="small">{{ e.venue or (e.site.name if e.site else '—') }}</td>
+        <td class="small">{{ 'R {:,.2f}'.format(e.budget_amount) if e.budget_amount is not none else '—' }}</td>
+        <td>{{ badge(e.status, choices.EVENT_STATUSES) }}</td>
+        <td class="small">{{ e.created_by.full_name if e.created_by else '—' }}</td>
+      </tr>
+    {% else %}<tr><td colspan="7">{{ empty('No events or campaigns.', 'fa-bullhorn') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{% endblock %}

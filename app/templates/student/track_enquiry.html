@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import csrf, badge with context %}
+{% block title %}Track Enquiry{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h1 class="h3 page-title">Track your enquiry</h1>
+    <p class="text-muted">Enter the reference number you received at the support hub, and your e-mail address or student number.</p>
+    <form method="post" class="card p-4 mb-4">
+      {{ csrf() }}
+      <div class="row g-3">
+        <div class="col-md-5"><label class="form-label">Reference number</label>
+          <input name="reference" class="form-control text-uppercase" placeholder="ENQ-2612-ABCDE" value="{{ request.form.reference or '' }}" required></div>
+        <div class="col-md-5"><label class="form-label">E-mail or student number</label>
+          <input name="identity" class="form-control" value="{{ request.form.identity or '' }}" required></div>
+        <div class="col-md-2 d-flex align-items-end"><button class="btn btn-success w-100"><i class="fa-solid fa-magnifying-glass"></i> Track</button></div>
+      </div>
+    </form>
+
+    {% if enquiry %}
+    {% set order = ['open', 'assigned', 'in_progress', 'resolved', 'closed'] %}
+    {% set idx = order.index(enquiry.status) %}
+    <div class="card p-4">
+      <div class="d-flex justify-content-between flex-wrap gap-2 mb-3">
+        <div><div class="small text-muted">{{ enquiry.reference }}</div><h2 class="h5 mb-0">{{ enquiry.subject }}</h2></div>
+        <div>{{ badge(enquiry.status, choices.ENQUIRY_STATUSES) }}</div>
+      </div>
+      <div class="status-steps mb-4">
+        {% for s in order %}<div class="step {{ 'current' if loop.index0 == idx else ('done' if loop.index0 < idx else '') }}">{{ label(choices.ENQUIRY_STATUSES, s) }}</div>{% endfor %}
+      </div>
+      <dl class="row small mb-3">
+        <dt class="col-sm-4">Logged at</dt><dd class="col-sm-8">{{ enquiry.site.name if enquiry.site else '—' }}</dd>
+        <dt class="col-sm-4">Category</dt><dd class="col-sm-8">{{ label(choices.ENQUIRY_CATEGORIES, enquiry.category) }}</dd>
+        <dt class="col-sm-4">Submitted</dt><dd class="col-sm-8">{{ enquiry.created_at|dt }}</dd>
+        {% if enquiry.assigned_at %}<dt class="col-sm-4">Assigned</dt><dd class="col-sm-8">{{ enquiry.assigned_at|dt }}</dd>{% endif %}
+        {% if enquiry.resolved_at %}<dt class="col-sm-4">Resolved</dt><dd class="col-sm-8">{{ enquiry.resolved_at|dt }}</dd>{% endif %}
+        {% if enquiry.resolution %}<dt class="col-sm-4">Outcome</dt><dd class="col-sm-8">{{ enquiry.resolution }}</dd>{% endif %}
+      </dl>
+      <h3 class="h6">Updates</h3>
+      <ul class="timeline">
+        {% for u in enquiry.updates if u.visible_to_student %}
+        <li><div class="small text-muted">{{ u.created_at|dt }}</div><div>{{ u.note }}</div></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

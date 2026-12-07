@@ -1,0 +1,87 @@
+"""Roles, permissions and workplaces (sites)."""
+import uuid
+
+from app.extensions import db
+from app.utils.timeutil import now
+
+
+role_permission = db.Table(
+    "role_permissions",
+    db.Column("role_id", db.ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
+    db.Column("permission_id", db.ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True),
+)
+
+user_permission = db.Table(
+    "user_permissions",
+    db.Column("user_id", db.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    db.Column("permission_id", db.ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class Permission(db.Model):
+    __tablename__ = "permissions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(80), unique=True, nullable=False)
+    module = db.Column(db.String(50), nullable=False)
+    description = db.Column(db.String(255))
+
+    roles = db.relationship("Role", secondary=role_permission, back_populates="permissions")
+
+
+class Role(db.Model):
+    __tablename__ = "roles"
+
+    id = db.Column(db.Integer, primary_key=True)
+    slug = db.Column(db.String(50), unique=True, nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.String(255))
+    # site-based roles: login is only allowed within the radius of the assigned site
+    requires_geofence = db.Column(db.Boolean, default=False, nullable=False)
+    # HQ roles (affects labels only - data scope is the "scope.all_sites" permission)
+    is_hq = db.Column(db.Boolean, default=False, nullable=False)
+    is_system = db.Column(db.Boolean, default=False, nullable=False)
+
+    permissions = db.relationship("Permission", secondary=role_permission, back_populates="roles", order_by="Permission.code")
+    users = db.relationship("User", back_populates="role")
+
+
+class Site(db.Model):
+    """A workplace: support hub, e-learning lab, teacher centre, regional office or HQ."""
+    __tablename__ = "sites"
+
+    id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = db.Column(db.String(150), nullable=False, unique=True)
+    code = db.Column(db.String(20), unique=True)
+    site_type = db.Column(db.String(30), nullable=False, default="lab")
+    province = db.Column(db.String(5))
+    region = db.Column(db.String(100))
+    physical_address = db.Column(db.String(255))
+    contact_number = db.Column(db.String(20))
+    contact_email = db.Column(db.String(150))
+    latitude = db.Column(db.Float)
+    longitude = db.Column(db.Float)
+    radius_m = db.Column(db.Integer, default=200, nullable=False)
+    hosts_micro_teaching = db.Column(db.Boolean, default=True, nullable=False)
+    active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=now)
+
+    users = db.relationship("User", back_populates="site")
+
+    @property
+    def has_coordinates(self):
+        return self.latitude is not None and self.longitude is not None
+
+
+class AuditLog(db.Model):
+    """Who changed which permission, role or account, and when."""
+    __tablename__ = "audit_logs"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    action = db.Column(db.String(80), nullable=False)
+    target = db.Column(db.String(255))
+    details = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=now, index=True)
+
+    user = db.relationship("User")

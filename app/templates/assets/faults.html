@@ -1,0 +1,39 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import badge, options, site_options, pagination, empty with context %}
+{% block title %}Fault reports{% endblock %}
+{% block content %}
+{% set cats = [] %}{% for c in choices.ASSET_CATEGORIES %}{% set _ = cats.append((c[0], c[1])) %}{% endfor %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div><h1 class="h3 page-title mb-0">Fault reports</h1><div class="small text-muted">Non-functional assets and facility problems (lights, roof, HVAC, ablutions, plugs…) that need HQ attention.</div></div>
+  {% if can('faults.report') %}<a href="{{ url_for('assets.report_fault') }}" class="btn btn-danger"><i class="fa-solid fa-plus me-1"></i> Report a problem</a>{% endif %}
+</div>
+<form class="card p-3 mb-3 filter-bar">
+  <div class="row g-2">
+    <div class="col-6 col-lg-2"><select name="status" class="form-select">{{ options(choices.FAULT_STATUSES, args.get('status'), 'Open items') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="severity" class="form-select">{{ options(choices.FAULT_SEVERITIES, args.get('severity'), 'Any severity') }}</select></div>
+    <div class="col-6 col-lg-3"><select name="category" class="form-select">{{ options(cats, args.get('category'), 'All categories') }}</select></div>
+    {% if current_user.sees_all_sites %}<div class="col-6 col-lg-3"><select name="site" class="form-select">{{ site_options(sites, args.get('site')) }}</select></div>{% endif %}
+    <div class="col-6 col-lg-1"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i></button></div>
+    <div class="col-6 col-lg-1"><a href="{{ url_for('assets.faults', all=1) }}" class="btn btn-light w-100">All</a></div>
+  </div>
+</form>
+<div class="card"><div class="table-responsive">
+  <table class="table table-hover mb-0">
+    <thead><tr><th>Reference</th><th>Problem</th><th>Site</th><th>Severity</th><th>Status</th><th>Reported</th><th>Assigned to</th></tr></thead>
+    <tbody>
+    {% for f in page.items %}
+      <tr onclick="location.href='{{ url_for('assets.fault_view', fault_id=f.id) }}'" style="cursor:pointer">
+        <td class="fw-semibold">{{ f.reference }}</td>
+        <td>{{ f.title }}<div class="small text-muted">{{ label(cats, f.category) }}{% if f.asset %} · {{ f.asset.tag_number }}{% endif %}</div></td>
+        <td class="small">{{ f.site.name if f.site else '—' }}</td>
+        <td>{{ badge(f.severity, choices.FAULT_SEVERITIES) }}</td>
+        <td>{{ badge(f.status, choices.FAULT_STATUSES) }}</td>
+        <td class="small">{{ f.reported_at|dt }}<div class="text-muted">{{ f.reported_by.full_name if f.reported_by else '' }}</div></td>
+        <td class="small">{{ f.assigned_to.full_name if f.assigned_to else '—' }}</td>
+      </tr>
+    {% else %}<tr><td colspan="7">{{ empty('No fault reports.', 'fa-circle-check') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{{ pagination(page, 'assets.faults') }}
+{% endblock %}

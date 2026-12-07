@@ -1,0 +1,31 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, options, site_options with context %}
+{% block title %}Report a problem{% endblock %}
+{% block content %}
+<h1 class="h3 page-title mb-3">Report a problem</h1>
+<form method="post" enctype="multipart/form-data" class="card p-4" style="max-width:820px">
+  {{ csrf() }}
+  {% if asset %}
+  <input type="hidden" name="asset_id" value="{{ asset.id }}">
+  <div class="alert alert-light border mb-3"><strong>{{ asset.name }}</strong> · Tag {{ asset.tag_number }} · {{ asset.site.name if asset.site else '' }}</div>
+  {% endif %}
+  <div class="row g-3">
+    {% if not asset %}
+    <div class="col-md-6"><label class="form-label">Site *</label><select name="site_id" class="form-select" required>{{ site_options(sites, form.get('site_id'), 'Choose') }}</select></div>
+    <div class="col-md-6"><label class="form-label">What is affected? *</label>
+      <select name="category" class="form-select" required>
+        <option value="">Choose</option>
+        <optgroup label="Facility / venue">{% for c in choices.ASSET_CATEGORIES if c[2] == 'facility' %}<option value="{{ c[0] }}" {% if form.get('category') == c[0] %}selected{% endif %}>{{ c[1] }}</option>{% endfor %}</optgroup>
+        <optgroup label="Equipment & furniture">{% for c in choices.ASSET_CATEGORIES if c[2] != 'facility' %}<option value="{{ c[0] }}" {% if form.get('category') == c[0] %}selected{% endif %}>{{ c[1] }}</option>{% endfor %}</optgroup>
+      </select>
+      <div class="form-text">For a specific recorded asset, open it and use "Report fault".</div></div>
+    {% endif %}
+    <div class="col-md-8"><label class="form-label">Short title *</label><input name="title" class="form-control" value="{{ form.get('title', '') }}" placeholder="e.g. Roof leaking above Lab 2" required></div>
+    <div class="col-md-4"><label class="form-label">Severity *</label><select name="severity" class="form-select">{{ options(choices.FAULT_SEVERITIES, form.get('severity')) }}</select></div>
+    <div class="col-12"><label class="form-label">Description</label><textarea name="description" rows="4" class="form-control">{{ form.get('description', '') }}</textarea></div>
+    <div class="col-md-6"><label class="form-label">Photo</label><input type="file" name="photo" accept="image/*" capture="environment" class="form-control"></div>
+    {% if asset %}<div class="col-md-6 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="mark_non_functional" value="1" id="nf" checked><label class="form-check-label" for="nf">Mark the asset as non-functional</label></div></div>{% endif %}
+  </div>
+  <div class="mt-4"><button class="btn btn-danger"><i class="fa-solid fa-paper-plane me-1"></i> Send to HQ</button></div>
+</form>
+{% endblock %}

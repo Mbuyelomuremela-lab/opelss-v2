@@ -1,10 +1,36 @@
-{% extends "base.html" %} {% block title %} Staff | Login {% endblock %} {%
-block navigations %} {% endblock %} {% block content %}
-<h1>Staff Login Page</h1>
-<form action="{{ url_for('auth.login') }}" method="POST">
-  <input type="email" name="email" placeholder="email e.g. john@example.com" />
-  <input type="password" name="password" placeholder="password" />
-  <input type="submit" value="Login" />
-</form>
-<a href="{{ url_for('main.home') }}">go back</a>
+{% extends "base.html" %}
+{% from "macros/ui.html" import csrf with context %}
+{% block title %}Staff Login{% endblock %}
+{% block navigations %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center py-lg-4">
+  <div class="col-md-8 col-lg-5">
+    <div class="card p-4 p-lg-5">
+      <div class="text-center mb-4">
+        <img src="{{ url_for('static', filename='images/oau_logo.png') }}" alt="OAU logo" style="height:64px" class="mb-3">
+        <h1 class="h4 page-title mb-1">Staff Login</h1>
+        <p class="text-muted small mb-0">OPELSS staff portal</p>
+      </div>
+      <form action="{{ url_for('auth.login', next=request.args.get('next')) }}" method="POST" class="login-form" data-geo>
+        {{ csrf() }}
+        <input type="hidden" name="lat"><input type="hidden" name="lng">
+        <div class="mb-3">
+          <label class="form-label" for="email">E-mail</label>
+          <input type="email" id="email" name="email" value="{{ email or '' }}" placeholder="e.g. john@example.com" class="form-control" required autofocus autocomplete="username" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="password">Password</label>
+          <input type="password" id="password" name="password" placeholder="Password" class="form-control" required autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary w-100 btn-login"><i class="fa-solid fa-right-to-bracket me-1"></i> Log in</button>
+        <div data-geo-status class="small mt-2 text-muted">
+          <i class="fa-solid fa-location-dot"></i> Hub and lab staff must allow location access: you can only log in at your workplace.
+        </div>
+      </form>
+      <div class="text-center mt-4">
+        <a href="{{ url_for('main.home') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Back to home</a>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}

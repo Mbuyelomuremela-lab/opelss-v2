@@ -1,0 +1,39 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf with context %}
+{% block title %}Roles & permissions{% endblock %}
+{% block content %}
+<h1 class="h3 page-title mb-1">Roles & permissions</h1>
+<p class="text-muted">Every action needs a permission. Give permissions to a role (everyone in it gets them) and, if needed, to a single account from <a href="{{ url_for('admin.users') }}">Staff accounts</a>.</p>
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card"><div class="table-responsive">
+      <table class="table table-hover mb-0 align-middle">
+        <thead><tr><th>Role</th><th>Staff</th><th>Permissions</th><th>Login location check</th><th></th></tr></thead>
+        <tbody>
+        {% for r in roles %}
+          <tr onclick="location.href='{{ url_for('admin.role_edit', role_id=r.id) }}'" style="cursor:pointer">
+            <td><div class="fw-semibold">{{ r.name }}</div><div class="small text-muted">{{ r.description or '' }}</div></td>
+            <td>{{ r.users|length }}</td>
+            <td>{{ r.permissions|length }}</td>
+            <td>{% if r.requires_geofence %}<span class="badge text-bg-warning">Within site radius</span>{% else %}<span class="badge text-bg-light">Anywhere</span>{% endif %}</td>
+            <td class="text-end"><i class="fa-solid fa-chevron-right text-muted"></i></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div></div>
+  </div>
+  {% if can('roles.manage') %}
+  <div class="col-lg-4">
+    <form method="post" action="{{ url_for('admin.role_create') }}" class="card p-4">
+      {{ csrf() }}
+      <h2 class="h6">New role</h2>
+      <input name="name" class="form-control mb-2" placeholder="Role name" required>
+      <input name="description" class="form-control mb-2" placeholder="Description">
+      <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="requires_geofence" value="1" id="gf"><label class="form-check-label small" for="gf">Only allow login within the site radius</label></div>
+      <button class="btn btn-primary">Create role</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge, options with context %}
+{% block title %}{{ asset.tag_number }}{% endblock %}
+{% block content %}
+{% set cats = [] %}{% for c in choices.ASSET_CATEGORIES %}{% set _ = cats.append((c[0], c[1])) %}{% endfor %}
+<a href="{{ url_for('assets.index') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Assets</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+  <div>
+    <h1 class="h3 page-title mb-0">{{ asset.name }}</h1>
+    <div class="text-muted">Tag <strong>{{ asset.tag_number }}</strong> · Serial {{ asset.serial_number or '—' }}</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if can('asset_requests.create') and asset.is_requestable %}<a href="{{ url_for('assets.request_asset', asset_id=asset.id) }}" class="btn btn-outline-primary"><i class="fa-solid fa-hand-holding me-1"></i> Request to use</a>{% endif %}
+    {% if can('faults.report') %}<a href="{{ url_for('assets.report_fault', asset_id=asset.id) }}" class="btn btn-outline-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i> Report fault</a>{% endif %}
+    {% if can('assets.edit') %}<a href="{{ url_for('assets.edit', asset_id=asset.id) }}" class="btn btn-primary"><i class="fa-solid fa-pen me-1"></i> Edit</a>{% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card p-3 mb-3">
+      {% if asset.photo %}<img src="{{ url_for('main.uploaded_file', filename=asset.photo) }}" class="asset-photo mb-3" alt="Photo of {{ asset.name }}">
+      {% else %}<div class="bg-light rounded-3 text-center text-muted py-5 mb-3"><i class="fa-solid fa-image fa-2x"></i><div class="small">No photo</div></div>{% endif %}
+      <div class="d-flex gap-2 mb-2">{{ badge(asset.condition, choices.ASSET_CONDITIONS) }} {{ badge(asset.status, choices.ASSET_STATUSES) }}</div>
+      {% if active_event %}<div class="small text-muted">Booked for <a href="{{ url_for('events.view', event_id=active_event.event_id) }}">{{ active_event.event.title }}</a></div>{% endif %}
+    </div>
+    {% if can('assets.edit') %}
+    <div class="card p-3 mb-3">
+      <h2 class="h6">Update condition & status</h2>
+      <form method="post" action="{{ url_for('assets.quick_update', asset_id=asset.id) }}">
+        {{ csrf() }}
+        <select name="condition" class="form-select form-select-sm mb-2">{{ options(choices.ASSET_CONDITIONS, asset.condition) }}</select>
+        <select name="status" class="form-select form-select-sm mb-2">{{ options(choices.ASSET_STATUSES, asset.status) }}</select>
+        <input name="note" class="form-control form-control-sm mb-2" placeholder="Note (optional)">
+        <button class="btn btn-sm btn-success w-100">Save update</button>
+      </form>
+    </div>
+    {% endif %}
+    {% if can('assets.verify') %}
+    <div class="card p-3 mb-3">
+      <h2 class="h6">Verify</h2>
+      <p class="small text-muted mb-2">Confirm you physically checked this asset today.</p>
+      <form method="post" action="{{ url_for('assets.verify', asset_id=asset.id) }}">{{ csrf() }}
+        <input name="note" class="form-control form-control-sm mb-2" placeholder="Note (optional)">
+        <button class="btn btn-sm btn-outline-success w-100"><i class="fa-solid fa-circle-check me-1"></i> Mark verified</button></form>
+    </div>
+    {% endif %}
+    {% if can('assets.delete') %}
+    <div class="card p-3 border border-danger-subtle">
+      <h2 class="h6 text-danger">Delete asset</h2>
+      <form method="post" action="{{ url_for('assets.delete', asset_id=asset.id) }}" data-confirm="Delete this asset and its history permanently? This cannot be undone.">{{ csrf() }}
+        <input name="confirm_tag" class="form-control form-control-sm mb-2" placeholder="Type {{ asset.tag_number }} to confirm" required>
+        <button class="btn btn-sm btn-outline-danger w-100">Delete permanently</button></form>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card p-4 mb-3">
+      <dl class="row mb-0 small">
+        <dt class="col-sm-3">Category</dt><dd class="col-sm-9">{{ label(cats, asset.category) }} ({{ label(choices.ASSET_CLASSES, asset.asset_class) }})</dd>
+        <dt class="col-sm-3">Brand / model</dt><dd class="col-sm-9">{{ asset.brand or '—' }} {{ asset.model or '' }}</dd>
+        <dt class="col-sm-3">Site</dt><dd class="col-sm-9">{{ asset.site.name if asset.site else '—' }}{% if asset.location %} · {{ asset.location }}{% endif %}</dd>
+        <dt class="col-sm-3">Purchase date</dt><dd class="col-sm-9">{{ asset.purchase_date|d }}</dd>
+        <dt class="col-sm-3">Recorded by</dt><dd class="col-sm-9">{{ asset.created_by.full_name if asset.created_by else '—' }} on {{ asset.created_at|dt }}</dd>
+        <dt class="col-sm-3">Last updated by</dt><dd class="col-sm-9">{{ asset.updated_by.full_name if asset.updated_by else '—' }} on {{ asset.updated_at|dt }}</dd>
+        <dt class="col-sm-3">Verified by</dt><dd class="col-sm-9">{% if asset.verified_at %}{{ asset.verified_by.full_name if asset.verified_by else '—' }} on {{ asset.verified_at|dt }}{% else %}<span class="text-muted">Not verified yet</span>{% endif %}</dd>
+        {% if asset.notes %}<dt class="col-sm-3">Notes</dt><dd class="col-sm-9">{{ asset.notes }}</dd>{% endif %}
+      </dl>
+    </div>
+
+    {% if asset.faults %}
+    <div class="card mb-3">
+      <div class="card-header">Fault reports</div>
+      <ul class="list-group list-group-flush">
+        {% for f in asset.faults %}<li class="list-group-item d-flex justify-content-between small"><a href="{{ url_for('assets.fault_view', fault_id=f.id) }}">{{ f.reference }} · {{ f.title }}</a><span>{{ f.reported_at|d }} {{ badge(f.status, choices.FAULT_STATUSES) }}</span></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if asset.requests %}
+    <div class="card mb-3">
+      <div class="card-header">Requests to use outside the office</div>
+      <ul class="list-group list-group-flush">
+        {% for r in asset.requests[:10] %}<li class="list-group-item d-flex justify-content-between small"><span>{{ r.requested_by.full_name if r.requested_by else '' }} · {{ r.start_date|d }} – {{ r.end_date|d }}</span>{{ badge(r.status, choices.ASSET_REQUEST_STATUSES) }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    <div class="card p-4">
+      <h2 class="h6 mb-3">History</h2>
+      <ul class="timeline mb-0">
+        {% for h in asset.history %}
+        <li><div class="small text-muted">{{ h.created_at|dt }} · {{ h.user.full_name if h.user else 'System' }}</div>
+          <div class="small"><strong>{{ h.action|capitalize }}</strong>{% if h.details %} — {{ h.details }}{% endif %}</div></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import flashes, avatar, csrf with context %}
+{% macro nav(endpoint, icon, text, prefix=None) -%}
+<a href="{{ url_for(endpoint) }}" class="nav-link {% if request.endpoint == endpoint or (prefix and request.endpoint and request.endpoint.startswith(prefix)) %}active{% endif %}"><i class="fa-solid {{ icon }}"></i><span>{{ text }}</span></a>
+{%- endmacro %}
+{% block body %}
+<div id="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand d-flex align-items-center gap-2">
+      <img src="{{ url_for('static', filename='images/oau_logo.png') }}" alt="OAU logo">
+      <div>
+        <div class="fw-bold">OPELSS</div>
+        <div class="small opacity-75">Staff portal</div>
+      </div>
+    </div>
+    <nav class="nav flex-column pb-4">
+      <div class="section-label">Overview</div>
+      {% if can('dashboard.view') %}{{ nav('dashboard.index', 'fa-gauge-high', 'Dashboard') }}{% endif %}
+      {% if can_any('attendance.clock', 'attendance.view_all') %}{{ nav('attendance.my_attendance', 'fa-clock', 'My attendance') }}{% endif %}
+      {% if can_any('tasks.view', 'tasks.assign') %}{{ nav('events.tasks', 'fa-list-check', 'Tasks', 'events.task') }}{% endif %}
+
+      {% if can_any('assets.view', 'faults.view', 'asset_requests.view') %}
+      <div class="section-label">Assets & facilities</div>
+      {% if can('assets.view') %}<a href="{{ url_for('assets.index') }}" class="nav-link {% if request.endpoint in ('assets.index','assets.view','assets.create','assets.edit') %}active{% endif %}"><i class="fa-solid fa-laptop"></i><span>Assets</span></a>{% endif %}
+      {% if can('faults.view') %}<a href="{{ url_for('assets.faults') }}" class="nav-link {% if request.endpoint and 'fault' in request.endpoint %}active{% endif %}"><i class="fa-solid fa-triangle-exclamation"></i><span>Fault reports</span></a>{% endif %}
+      {% if can('asset_requests.view') %}<a href="{{ url_for('assets.requests_list') }}" class="nav-link {% if request.endpoint in ('assets.requests_list','assets.request_asset') %}active{% endif %}"><i class="fa-solid fa-hand-holding"></i><span>Asset requests</span></a>{% endif %}
+      {% endif %}
+
+      {% if can_any('visitors.view', 'bookings.view', 'enquiries.view') %}
+      <div class="section-label">Students & visitors</div>
+      {% if can('visitors.view') %}{{ nav('visitors.index', 'fa-people-arrows', 'Visitors', 'visitors.') }}{% endif %}
+      {% if can('bookings.view') %}
+        <a href="{{ url_for('bookings.slots') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('bookings.slot') %}active{% endif %}"><i class="fa-solid fa-calendar-days"></i><span>Micro-teaching slots</span></a>
+        <a href="{{ url_for('bookings.bookings') }}" class="nav-link {% if request.endpoint in ('bookings.bookings','bookings.booking_view') %}active{% endif %}"><i class="fa-solid fa-user-check"></i><span>Student bookings</span></a>
+      {% endif %}
+      {% if can('enquiries.view') %}{{ nav('enquiries.index', 'fa-headset', 'Enquiries', 'enquiries.') }}{% endif %}
+      {% endif %}
+
+      {% if can('events.view') %}
+      <div class="section-label">Multimedia & comms</div>
+      <a href="{{ url_for('events.index') }}" class="nav-link {% if request.endpoint in ('events.index','events.view','events.create','events.edit') %}active{% endif %}"><i class="fa-solid fa-bullhorn"></i><span>Events & campaigns</span></a>
+      {% endif %}
+
+      {% if can_any('reports.export', 'attendance.view_all', 'users.view', 'permissions.grant', 'roles.manage', 'sites.manage') %}
+      <div class="section-label">Management</div>
+      {% if can('reports.export') %}{{ nav('reports.index', 'fa-file-excel', 'Exports', 'reports.') }}{% endif %}
+      {% if can('attendance.view_all') %}{{ nav('attendance.all_attendance', 'fa-user-clock', 'Staff attendance') }}{% endif %}
+      {% if can('users.view') %}<a href="{{ url_for('admin.users') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.user') %}active{% endif %}"><i class="fa-solid fa-users"></i><span>Staff accounts</span></a>{% endif %}
+      {% if can_any('permissions.grant', 'roles.manage') %}<a href="{{ url_for('admin.roles') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.role') %}active{% endif %}"><i class="fa-solid fa-user-shield"></i><span>Roles & permissions</span></a>{% endif %}
+      {% if can('sites.manage') %}<a href="{{ url_for('admin.sites') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.site') %}active{% endif %}"><i class="fa-solid fa-location-dot"></i><span>Sites & hubs</span></a>{% endif %}
+      {% if can('permissions.grant') %}{{ nav('admin.audit_log', 'fa-clipboard-list', 'Audit log') }}{% endif %}
+      {% endif %}
+
+      <div class="section-label">Account</div>
+      {{ nav('user.profile', 'fa-id-badge', 'My profile') }}
+      <a href="{{ url_for('auth.logout') }}" class="nav-link"><i class="fa-solid fa-right-from-bracket"></i><span>Log out</span></a>
+    </nav>
+  </aside>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="main-content">
+    <header class="topbar px-3 px-lg-4 py-2 d-flex align-items-center gap-3">
+      <button class="btn btn-outline-dark btn-sm d-lg-none" data-toggle-sidebar aria-label="Menu"><i class="fa-solid fa-bars"></i></button>
+      <div class="d-none d-md-block small text-muted">
+        <i class="fa-solid fa-location-dot me-1 text-success"></i>{{ current_user.site.name if current_user.site else 'No site assigned' }}
+      </div>
+      <div class="ms-auto d-flex align-items-center gap-2">
+        <div class="text-end lh-sm d-none d-sm-block">
+          <div class="fw-semibold small">{{ current_user.full_name or current_user.primary_email }}</div>
+          <div class="text-muted" style="font-size:.75rem">{{ current_user.role_name }}</div>
+        </div>
+        <a href="{{ url_for('user.profile') }}">{{ avatar(current_user) }}</a>
+      </div>
+    </header>
+    <main class="px-3 px-lg-4 py-4">
+      {{ flashes() }}
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="px-4 py-3 small text-muted border-top bg-white">
+      &copy; {{ now().year }} UNISA College of Education · ODeL Acceleration Unit · OPELSS
+    </footer>
+  </div>
+</div>
+{% endblock %}

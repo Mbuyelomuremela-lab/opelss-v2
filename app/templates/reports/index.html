@@ -1,0 +1,47 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import site_options with context %}
+{% block title %}Exports{% endblock %}
+{% block content %}
+<h1 class="h3 page-title mb-1">Export data</h1>
+<p class="text-muted">Download data to Excel or CSV for analysis. The date range and site filters apply where the data has them.</p>
+<div class="card p-3 mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-6 col-md-3"><label class="form-label small">From</label><input type="date" id="f_from" class="form-control"></div>
+    <div class="col-6 col-md-3"><label class="form-label small">To</label><input type="date" id="f_to" class="form-control"></div>
+    <div class="col-md-4"><label class="form-label small">Site</label><select id="f_site" class="form-select">{{ site_options(sites) }}</select></div>
+  </div>
+</div>
+<div class="row g-3">
+  {% for key, ds in datasets.items() %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card p-4 h-100">
+      <div class="d-flex gap-3">
+        <span class="feature-icon icon-green flex-shrink-0"><i class="fa-solid fa-table"></i></span>
+        <div class="flex-grow-1">
+          <h2 class="h6 fw-bold mb-1">{{ ds[0] }}</h2>
+          <p class="small text-muted">{{ ds[1] }}</p>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('reports.export', dataset=key, fmt='xlsx') }}" class="btn btn-sm btn-success export-link"><i class="fa-solid fa-file-excel me-1"></i> Excel</a>
+            <a href="{{ url_for('reports.export', dataset=key, fmt='csv') }}" class="btn btn-sm btn-outline-success export-link"><i class="fa-solid fa-file-csv me-1"></i> CSV</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll(".export-link").forEach((a) =>
+    a.addEventListener("click", (e) => {
+      const url = new URL(a.href, location.href);
+      const f = document.getElementById("f_from").value, t = document.getElementById("f_to").value, s = document.getElementById("f_site").value;
+      if (f) url.searchParams.set("from", f);
+      if (t) url.searchParams.set("to", t);
+      if (s) url.searchParams.set("site", s);
+      a.href = url.toString();
+    })
+  );
+</script>
+{% endblock %}

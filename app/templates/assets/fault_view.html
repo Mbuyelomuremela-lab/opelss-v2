@@ -1,0 +1,46 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge, options with context %}
+{% block title %}{{ fault.reference }}{% endblock %}
+{% block content %}
+{% set cats = [] %}{% for c in choices.ASSET_CATEGORIES %}{% set _ = cats.append((c[0], c[1])) %}{% endfor %}
+<a href="{{ url_for('assets.faults') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Fault reports</a>
+<div class="d-flex justify-content-between align-items-center mt-2 mb-3 flex-wrap gap-2">
+  <div><div class="small text-muted">{{ fault.reference }}</div><h1 class="h3 page-title mb-0">{{ fault.title }}</h1></div>
+  <div>{{ badge(fault.severity, choices.FAULT_SEVERITIES) }} {{ badge(fault.status, choices.FAULT_STATUSES) }}</div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-4">
+      <dl class="row small mb-0">
+        <dt class="col-sm-4">Site</dt><dd class="col-sm-8">{{ fault.site.name if fault.site else '—' }}</dd>
+        <dt class="col-sm-4">Category</dt><dd class="col-sm-8">{{ label(cats, fault.category) }}</dd>
+        {% if fault.asset %}<dt class="col-sm-4">Asset</dt><dd class="col-sm-8"><a href="{{ url_for('assets.view', asset_id=fault.asset.id) }}">{{ fault.asset.tag_number }} · {{ fault.asset.name }}</a></dd>{% endif %}
+        <dt class="col-sm-4">Reported by</dt><dd class="col-sm-8">{{ fault.reported_by.full_name if fault.reported_by else '—' }} on {{ fault.reported_at|dt }}</dd>
+        <dt class="col-sm-4">Assigned to</dt><dd class="col-sm-8">{{ fault.assigned_to.full_name if fault.assigned_to else '—' }}</dd>
+        <dt class="col-sm-4">Last update</dt><dd class="col-sm-8">{{ fault.updated_at|dt }}</dd>
+        {% if fault.resolved_at %}<dt class="col-sm-4">Resolved</dt><dd class="col-sm-8">{{ fault.resolved_at|dt }}</dd>{% endif %}
+        <dt class="col-sm-4">Description</dt><dd class="col-sm-8">{{ fault.description or '—' }}</dd>
+        {% if fault.resolution_note %}<dt class="col-sm-4">HQ notes</dt><dd class="col-sm-8">{{ fault.resolution_note }}</dd>{% endif %}
+      </dl>
+      {% if fault.photo %}<img src="{{ url_for('main.uploaded_file', filename=fault.photo) }}" class="asset-photo mt-3" alt="">{% endif %}
+    </div>
+  </div>
+  {% if can('faults.manage') %}
+  <div class="col-lg-5">
+    <form method="post" class="card p-4">
+      {{ csrf() }}
+      <h2 class="h6">Handle this report</h2>
+      <label class="form-label small">Status</label>
+      <select name="status" class="form-select mb-2">{{ options(choices.FAULT_STATUSES, fault.status) }}</select>
+      <label class="form-label small">Assigned to</label>
+      <select name="assigned_to_id" class="form-select mb-2"><option value="">Nobody</option>
+        {% for u in staff %}<option value="{{ u.id }}" {% if fault.assigned_to_id == u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}</select>
+      <label class="form-label small">Notes / resolution</label>
+      <textarea name="resolution_note" rows="3" class="form-control mb-2">{{ fault.resolution_note or '' }}</textarea>
+      {% if fault.asset %}<div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="restore_asset" value="1" id="ra"><label class="form-check-label small" for="ra">When resolved, set the asset back to good condition</label></div>{% endif %}
+      <button class="btn btn-primary">Save</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro badge(value, choices_list=None) -%}
+<span class="badge rounded-pill text-bg-{{ value|badge }}">{{ label(choices_list, value) if choices_list else value|replace('_', ' ')|capitalize }}</span>
+{%- endmacro %}
+
+{% macro options(choices_list, selected=None, blank=None) -%}
+{% if blank %}<option value="">{{ blank }}</option>{% endif %}
+{% for item in choices_list %}<option value="{{ item[0] }}" {% if selected is not none and item[0]|string == selected|string %}selected{% endif %}>{{ item[1] }}</option>{% endfor %}
+{%- endmacro %}
+
+{% macro site_options(sites, selected=None, blank="All sites") -%}
+{% if blank %}<option value="">{{ blank }}</option>{% endif %}
+{% for s in sites %}<option value="{{ s.id }}" {% if selected and s.id|string == selected|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+{%- endmacro %}
+
+{% macro flashes() %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}
+  <div class="alert alert-{{ 'danger' if category == 'error' else (category if category != 'message' else 'info') }} alert-dismissible fade show" role="alert">
+    {{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+  </div>
+  {% endfor %}
+{% endwith %}
+{% endmacro %}
+
+{% macro pagination(page, endpoint) %}
+{% if page.pages > 1 %}
+<nav class="mt-3" aria-label="Pages">
+  <ul class="pagination pagination-sm justify-content-center mb-0">
+    {% set params = request.args.to_dict() %}
+    {% if page.has_prev %}{% set _ = params.update({'page': page.prev_num}) %}<li class="page-item"><a class="page-link" href="{{ url_for(endpoint, **params) }}">&laquo;</a></li>{% endif %}
+    {% for n in page.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if n %}{% set _ = params.update({'page': n}) %}
+      <li class="page-item {% if n == page.page %}active{% endif %}"><a class="page-link" href="{{ url_for(endpoint, **params) }}">{{ n }}</a></li>
+      {% else %}<li class="page-item disabled"><span class="page-link">…</span></li>{% endif %}
+    {% endfor %}
+    {% if page.has_next %}{% set _ = params.update({'page': page.next_num}) %}<li class="page-item"><a class="page-link" href="{{ url_for(endpoint, **params) }}">&raquo;</a></li>{% endif %}
+  </ul>
+  <p class="text-center text-muted small mt-2 mb-0">{{ page.total }} record{{ 's' if page.total != 1 }}</p>
+</nav>
+{% elif page.total %}<p class="text-center text-muted small mt-3 mb-0">{{ page.total }} record{{ 's' if page.total != 1 }}</p>{% endif %}
+{% endmacro %}
+
+{% macro empty(message, icon="fa-inbox") %}
+<div class="text-center text-muted py-5"><i class="fa-solid {{ icon }} fa-2x mb-2 opacity-50"></i><p class="mb-0">{{ message }}</p></div>
+{% endmacro %}
+
+{% macro avatar(user, cls="") -%}
+{% if user and user.picture %}<img src="{{ url_for('main.uploaded_file', filename=user.picture) }}" class="avatar {{ cls }}" alt="">
+{%- else %}<span class="avatar {{ cls }}">{{ user.initials if user else '?' }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro stat(value, text, icon, colour="icon-blue", href=None) %}
+<div class="stat-card d-flex justify-content-between align-items-start">
+  <div>
+    <div class="stat-value">{{ value }}</div>
+    <div class="stat-label">{% if href %}<a href="{{ href }}" class="stretched-link text-reset">{{ text }}</a>{% else %}{{ text }}{% endif %}</div>
+  </div>
+  <span class="stat-icon {{ colour }}"><i class="fa-solid {{ icon }}"></i></span>
+</div>
+{% endmacro %}

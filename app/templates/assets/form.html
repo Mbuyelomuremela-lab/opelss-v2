@@ -1,0 +1,38 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, options, site_options with context %}
+{% block title %}{{ 'Edit asset' if asset else 'Record asset' }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('assets.view', asset_id=asset.id) if asset else url_for('assets.index') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Back</a>
+<h1 class="h3 page-title mt-2 mb-3">{{ 'Edit ' ~ asset.tag_number if asset else 'Record a new asset' }}</h1>
+<form method="post" enctype="multipart/form-data" class="card p-4">
+  {{ csrf() }}
+  <div class="row g-3">
+    <div class="col-md-4"><label class="form-label">Category *</label>
+      <select name="category" class="form-select" required>
+        <option value="">Choose</option>
+        <optgroup label="Equipment & furniture">
+          {% for c in choices.ASSET_CATEGORIES if c[2] != 'facility' %}<option value="{{ c[0] }}" {% if form.get('category') == c[0] %}selected{% endif %}>{{ c[1] }}</option>{% endfor %}
+        </optgroup>
+        <optgroup label="Facility / venue">
+          {% for c in choices.ASSET_CATEGORIES if c[2] == 'facility' %}<option value="{{ c[0] }}" {% if form.get('category') == c[0] %}selected{% endif %}>{{ c[1] }}</option>{% endfor %}
+        </optgroup>
+      </select></div>
+    <div class="col-md-8"><label class="form-label">Name / description *</label><input name="name" class="form-control" value="{{ form.get('name') or '' }}" placeholder="e.g. Dell Latitude 5420 laptop" required></div>
+    <div class="col-md-4"><label class="form-label">Tag number *</label><input name="tag_number" class="form-control" value="{{ form.get('tag_number') or '' }}" required><div class="form-text">Unique asset tag (barcode).</div></div>
+    <div class="col-md-4"><label class="form-label">Serial number</label><input name="serial_number" class="form-control" value="{{ form.get('serial_number') or '' }}"><div class="form-text">Required for equipment. Use N/A if none.</div></div>
+    <div class="col-md-4"><label class="form-label">Purchase date</label><input type="date" name="purchase_date" class="form-control" value="{{ form.get('purchase_date') or '' }}"></div>
+    <div class="col-md-4"><label class="form-label">Brand</label><input name="brand" class="form-control" value="{{ form.get('brand') or '' }}"></div>
+    <div class="col-md-4"><label class="form-label">Model</label><input name="model" class="form-control" value="{{ form.get('model') or '' }}"></div>
+    <div class="col-md-4"><label class="form-label">Room / area</label><input name="location" class="form-control" value="{{ form.get('location') or '' }}" placeholder="e.g. Lab 1, Reception"></div>
+    <div class="col-md-4"><label class="form-label">Site *</label>
+      <select name="site_id" class="form-select" required>{{ site_options(sites, form.get('site_id'), 'Choose') }}</select></div>
+    <div class="col-md-4"><label class="form-label">Condition *</label><select name="condition" class="form-select" required>{{ options(choices.ASSET_CONDITIONS, form.get('condition')) }}</select></div>
+    <div class="col-md-4"><label class="form-label">Availability *</label><select name="status" class="form-select" required>{{ options(choices.ASSET_STATUSES, form.get('status')) }}</select></div>
+    <div class="col-md-6"><label class="form-label">Photo</label><input type="file" name="photo" accept="image/*" capture="environment" class="form-control">
+      {% if asset and asset.photo %}<div class="form-text">Leave empty to keep the current photo.</div>{% endif %}</div>
+    <div class="col-12"><label class="form-label">Notes</label><textarea name="notes" rows="3" class="form-control">{{ form.get('notes') or '' }}</textarea></div>
+  </div>
+  <div class="mt-4 d-flex gap-2"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
+    <a href="{{ url_for('assets.index') }}" class="btn btn-light">Cancel</a></div>
+</form>
+{% endblock %}

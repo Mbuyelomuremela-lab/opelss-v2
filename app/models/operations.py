@@ -1,0 +1,213 @@
+"""Visitors, micro-teaching, enquiries and staff attendance."""
+import uuid
+
+from app.extensions import db
+from app.utils.timeutil import now
+
+
+class Visitor(db.Model):
+    __tablename__ = "visitors"
+
+    id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    site_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("sites.id", ondelete="SET NULL"), index=True)
+    full_name = db.Column(db.String(150), nullable=False)
+    visitor_type = db.Column(db.String(40), nullable=False, index=True)
+    student_number = db.Column(db.String(20))  # UNISA student number or ID / school learner no.
+    email = db.Column(db.String(150))
+    phone = db.Column(db.String(20))
+    organisation = db.Column(db.String(150))  # school, institution, company
+    gender = db.Column(db.String(20))
+    purpose = db.Column(db.String(40), nullable=False, index=True)
+    purpose_detail = db.Column(db.String(255))
+    group_size = db.Column(db.Integer, default=1, nullable=False)
+    time_in = db.Column(db.DateTime, default=now, index=True)
+    time_out = db.Column(db.DateTime)
+    self_registered = db.Column(db.Boolean, default=False, nullable=False)
+    notes = db.Column(db.Text)
+
+    recorded_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, default=now)
+    updated_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at = db.Column(db.DateTime, default=now)
+
+    site = db.relationship("Site")
+    recorded_by = db.relationship("User", foreign_keys=[recorded_by_id])
+    updated_by = db.relationship("User", foreign_keys=[updated_by_id])
+
+
+# ------------------------------------------------------------------ micro-teaching
+class MicroTeachingSlot(db.Model):
+    __tablename__ = "mt_slots"
+
+    id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    site_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("sites.id", ondelete="CASCADE"), index=True, nullable=False)
+    date = db.Column(db.Date, nullable=False, index=True)
+    start_time = db.Column(db.Time, nullable=False)
+    end_time = db.Column(db.Time, nullable=False)
+    capacity = db.Column(db.Integer, nullable=False, default=10)
+    notes = db.Column(db.String(255))
+    active = db.Column(db.Boolean, default=True, nullable=False)
+    created_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, default=now)
+
+    site = db.relationship("Site")
+    created_by = db.relationship("User")
+    bookings = db.relationship("MicroTeachingBooking", back_populates="slot")
+
+    @property
+    def seats_taken(self):
+        return sum(1 for b in self.bookings if b.status != "cancelled")
+
+    @property
+    def seats_available(self):
+        return max(self.capacity - self.seats_taken, 0)
+
+    @property
+    def is_open(self):
+        from app.utils.timeutil import today
+        return self.active and self.date >= today() and self.seats_available > 0
+
+    @property
+    def label(self):
+        return f"{self.date:%a %d %b %Y} {self.start_time:%H:%M}-{self.end_time:%H:%M}"
+
+
+class MicroTeachingBooking(db.Model):
+    __tablename__ = "mt_bookings"
+
+    id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    reference = db.Column(db.String(20), unique=True, nullable=False)
+    slot_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("mt_slots.id", ondelete="SET NULL"), index=True)
+    # one booking per student: enforced on the student number
+    student_number = db.Column(db.String(20), unique=True, nullable=False)
+    full_name = db.Column(db.String(150), nullable=False)
+    email = db.Column(db.String(150), nullable=False, index=True)
+    phone = db.Column(db.String(20))
+    module_code = db.Column(db.String(20))
+    status = db.Column(db.String(20), default="awaiting", nullable=False, index=True)
+    # times the student rebooked after being marked absent (max 3)
+    reschedule_count = db.Column(db.Integer, default=0, nullable=False)
+    created_at = db.Column(db.DateTime, default=now)
+    updated_at = db.Column(db.DateTime, default=now)
+    marked_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    marked_at = db.Column(db.DateTime)
+    staff_note = db.Column(db.String(255))
+
+    slot = db.relationship("MicroTeachingSlot", back_populates="bookings")
+    marked_by = db.relationship("User")
+    history = db.relationship("MicroTeachingBookingHistory", back_populates="booking",
+                              cascade="all, delete-orphan", order_by="MicroTeachingBookingHistory.created_at")
+
+    @property
+    def reschedules_left(self):
+        from .choices import MAX_RESCHEDULES_AFTER_ABSENCE
+        return max(MAX_RESCHEDULES_AFTER_ABSENCE - self.reschedule_count, 0)
+
+
+class MicroTeachingBookingHistory(db.Model):
+    __tablename__ = "mt_booking_history"
+
+    id = db.Column(db.Integer, primary_key=True)
+    booking_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("mt_bookings.id", ondelete="CASCADE"), index=True)
+    action = db.Column(db.String(40), nullable=False)  # booked, changed, rescheduled, attended, absent, cancelled
+    details = db.Column(db.String(255))
+    slot_label = db.Column(db.String(150))
+    site_name = db.Column(db.String(150))
+    actor = db.Column(db.String(150))  # "student" or staff name
+    created_at = db.Column(db.DateTime, default=now)
+
+    booking = db.relationship("MicroTeachingBooking", back_populates="history")
+
+
+class StudentOTP(db.Model):
+    __tablename__ = "student_otps"
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(150), nullable=False, index=True)
+    code_hash = db.Column(db.String(255), nullable=False)
+    purpose = db.Column(db.String(40), nullable=False)
+    attempts = db.Column(db.Integer, default=0, nullable=False)
+    used = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=now)
+    expires_at = db.Column(db.DateTime, nullable=False)
+
+
+# ------------------------------------------------------------------ enquiries
+class Enquiry(db.Model):
+    __tablename__ = "enquiries"
+
+    id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    reference = db.Column(db.String(20), unique=True, nullable=False, index=True)
+    site_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("sites.id", ondelete="SET NULL"), index=True)
+    student_number = db.Column(db.String(20), index=True)
+    student_name = db.Column(db.String(150), nullable=False)
+    email = db.Column(db.String(150), nullable=False)
+    phone = db.Column(db.String(20))
+    category = db.Column(db.String(40), nullable=False)
+    subject = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    priority = db.Column(db.String(20), default="normal", nullable=False)
+    status = db.Column(db.String(20), default="open", nullable=False, index=True)
+    resolution = db.Column(db.Text)
+
+    created_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, default=now, index=True)
+    updated_at = db.Column(db.DateTime, default=now)
+    assigned_to_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    assigned_at = db.Column(db.DateTime)
+    in_progress_at = db.Column(db.DateTime)
+    resolved_at = db.Column(db.DateTime)
+    closed_at = db.Column(db.DateTime)
+
+    site = db.relationship("Site")
+    created_by = db.relationship("User", foreign_keys=[created_by_id])
+    assigned_to = db.relationship("User", foreign_keys=[assigned_to_id])
+    updates = db.relationship("EnquiryUpdate", back_populates="enquiry", cascade="all, delete-orphan",
+                              order_by="EnquiryUpdate.created_at")
+
+    @property
+    def is_locked(self):
+        """Once HQ takes it past 'open', the logging intern can no longer edit or delete it."""
+        return self.status != "open"
+
+
+class EnquiryUpdate(db.Model):
+    __tablename__ = "enquiry_updates"
+
+    id = db.Column(db.Integer, primary_key=True)
+    enquiry_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("enquiries.id", ondelete="CASCADE"), index=True)
+    status = db.Column(db.String(20))
+    note = db.Column(db.Text)
+    visible_to_student = db.Column(db.Boolean, default=True, nullable=False)
+    user_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, default=now)
+
+    enquiry = db.relationship("Enquiry", back_populates="updates")
+    user = db.relationship("User")
+
+
+# ------------------------------------------------------------------ attendance
+class AttendanceRecord(db.Model):
+    __tablename__ = "attendance_records"
+    __table_args__ = (db.UniqueConstraint("user_id", "work_date", name="uq_attendance_user_day"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    site_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("sites.id", ondelete="SET NULL"))
+    work_date = db.Column(db.Date, nullable=False, index=True)
+    clock_in = db.Column(db.DateTime)
+    clock_out = db.Column(db.DateTime)
+    early_reason = db.Column(db.Text)
+    clock_in_lat = db.Column(db.Float)
+    clock_in_lng = db.Column(db.Float)
+    clock_out_lat = db.Column(db.Float)
+    clock_out_lng = db.Column(db.Float)
+
+    user = db.relationship("User")
+    site = db.relationship("Site")
+
+    @property
+    def hours(self):
+        if self.clock_in and self.clock_out:
+            return round((self.clock_out - self.clock_in).total_seconds() / 3600, 2)
+        return None

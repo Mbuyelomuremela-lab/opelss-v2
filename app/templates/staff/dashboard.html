@@ -1,15 +1,188 @@
-{% extends "base.html" %} {% block title %} Staff | Dashboard {% endblock %} {%
-block navigations %}
-<div class="middle-nav">
-  <ul class="navigations">
-    <li><a href="#" class="nav-link">Asset</a></li>
-    <li><a href="#" class="nav-link">Micro-Teaching</a></li>
-    <li><a href="#" class="nav-link">Visitor</a></li>
-    <li><a href="#" class="nav-link">Profile</a></li>
-    <li><a href="#" class="nav-link">Programs</a></li>
-  </ul>
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import stat, badge, csrf, empty with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
+  <div>
+    <h1 class="h3 page-title mb-0">Good {{ 'morning' if now().hour < 12 else ('afternoon' if now().hour < 17 else 'evening') }}, {{ (current_user.profile.preferred_name if current_user.profile and current_user.profile.preferred_name else (current_user.full_name or '').split(' ')[0]) }}</h1>
+    <div class="text-muted small">{{ today.strftime('%A, %d %B %Y') }} · {{ current_user.role_name }}{% if not current_user.sees_all_sites and current_user.site %} · {{ current_user.site.name }}{% endif %}</div>
+  </div>
 </div>
-{% endblock %} {% block content %}
-<h1>Staff Dashboard Page</h1>
-<a href="{{ url_for('auth.logout') }}">logout</a>
+
+<div class="row g-3 mb-4">
+  {% if 'attendance' in d %}
+  {% set rec = d.attendance %}
+  <div class="col-lg-4">
+    <div class="clock-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-start mb-3">
+        <div><div class="small opacity-75">Today's attendance</div>
+          <div class="fs-4 fw-bold">{% if rec and rec.clock_out %}Done for the day{% elif rec and rec.clock_in %}Clocked in{% else %}Not clocked in{% endif %}</div></div>
+        <i class="fa-solid fa-clock fa-2x opacity-50"></i>
+      </div>
+      <div class="d-flex gap-4 mb-3 small">
+        <div><div class="opacity-75">In</div><div class="fs-5 fw-semibold">{{ rec.clock_in|t if rec else '—' }}</div></div>
+        <div><div class="opacity-75">Out</div><div class="fs-5 fw-semibold">{{ rec.clock_out|t if rec else '—' }}</div></div>
+      </div>
+      {% if not rec or not rec.clock_in %}
+      <form method="post" action="{{ url_for('attendance.clock_in') }}" data-geo>{{ csrf() }}<input type="hidden" name="lat"><input type="hidden" name="lng">
+        <button class="btn btn-warning w-100"><i class="fa-solid fa-play me-1"></i> Clock in</button><div data-geo-status></div></form>
+      {% elif not rec.clock_out %}
+      <a href="{{ url_for('attendance.my_attendance') }}#clockout" class="btn btn-light w-100"><i class="fa-solid fa-stop me-1"></i> Clock out</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if 'assets_total' in d %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.assets_total, 'Assets', 'fa-laptop', 'icon-blue', url_for('assets.index')) }}</div>
+  <div class="col-sm-6 col-lg-2">{{ stat(d.assets_by_condition.get('non_functional', 0), 'Non-functional', 'fa-plug-circle-xmark', 'icon-orange', url_for('assets.index', condition='non_functional')) }}</div>
+  {% endif %}
+  {% if 'faults_open' in d %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.faults_open, 'Open fault reports', 'fa-triangle-exclamation', 'icon-orange', url_for('assets.faults')) }}</div>
+  {% endif %}
+  {% if 'visitors_today' in d %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.visitors_today, 'Visitors today', 'fa-people-arrows', 'icon-green', url_for('visitors.index')) }}</div>
+  {% endif %}
+  {% if 'requests_pending' in d %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.requests_pending, 'Asset requests to review', 'fa-hand-holding', 'icon-orange', url_for('assets.requests_list', status='pending')) }}</div>
+  {% if d.requests_overdue %}<div class="col-sm-6 col-lg-2">{{ stat(d.requests_overdue, 'Loans overdue', 'fa-hourglass-end', 'icon-orange', url_for('assets.requests_list', status='approved')) }}</div>{% endif %}
+  {% endif %}
+  {% if 'enquiries_unassigned' in d %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.enquiries_unassigned, 'Enquiries to assign', 'fa-headset', 'icon-blue', url_for('enquiries.index', status='open')) }}</div>
+  <div class="col-sm-6 col-lg-2">{{ stat(d.enquiries_mine, 'Enquiries assigned to me', 'fa-user-tag', 'icon-green', url_for('enquiries.index', mine=1)) }}</div>
+  {% endif %}
+  {% if 'bookings_to_mark' in d %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.bookings_to_mark, 'Bookings to mark', 'fa-user-check', 'icon-green', url_for('bookings.bookings', status='awaiting')) }}</div>
+  <div class="col-sm-6 col-lg-2">{{ stat(d.seats_available, 'Open seats (14 days)', 'fa-chair', 'icon-blue', url_for('bookings.slots')) }}</div>
+  {% endif %}
+  {% if 'events_awaiting' in d %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.events_awaiting, 'Plans awaiting approval', 'fa-stamp', 'icon-orange', url_for('events.index', status='submitted', when='all')) }}</div>
+  {% endif %}
+  {% if 'clocked_in_today' in d %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.clocked_in_today, 'Staff clocked in today', 'fa-user-clock', 'icon-green', url_for('attendance.all_attendance')) }}</div>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  {% if 'assets_by_status' in d %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>Assets by availability</span><a href="{{ url_for('assets.index') }}" class="small">View</a></div>
+      <div class="card-body">
+        {% for value, text in choices.ASSET_STATUSES %}{% set n = d.assets_by_status.get(value, 0) %}
+        {% if n %}<div class="mb-2"><div class="d-flex justify-content-between small"><a class="text-reset" href="{{ url_for('assets.index', status=value) }}">{{ text }}</a><span class="fw-semibold">{{ n }}</span></div>
+          <div class="mini-bar"><span style="width: {{ (n / d.assets_total * 100) if d.assets_total else 0 }}%"></span></div></div>{% endif %}
+        {% endfor %}
+        {% if not d.assets_total %}{{ empty('No assets recorded yet.') }}{% endif %}
+        {% if d.assets_unverified %}<div class="small text-muted mt-3"><i class="fa-solid fa-circle-info"></i> {{ d.assets_unverified }} asset{{ 's' if d.assets_unverified != 1 }} not verified yet.</div>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if 'visitors_by_purpose' in d %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>Visitors this month</span><span class="badge text-bg-success">{{ d.visitors_month }}</span></div>
+      <div class="card-body">
+        {% for purpose, n in d.visitors_by_purpose %}
+        <div class="mb-2"><div class="d-flex justify-content-between small"><span>{{ label(choices.VISIT_PURPOSES, purpose) }}</span><span class="fw-semibold">{{ n }}</span></div>
+          <div class="mini-bar"><span style="width: {{ (n / d.visitors_month * 100) if d.visitors_month else 0 }}%"></span></div></div>
+        {% else %}{{ empty('No visitors this month yet.', 'fa-people-arrows') }}{% endfor %}
+        {% if d.visitors_on_site %}<div class="small text-muted mt-3"><i class="fa-solid fa-door-open"></i> {{ d.visitors_on_site }} still signed in.</div>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if 'bookings_by_status' in d %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>Micro-teaching</span><a href="{{ url_for('bookings.bookings') }}" class="small">Bookings</a></div>
+      <div class="card-body">
+        <div class="row text-center g-2 mb-3">
+          {% for value, text in choices.BOOKING_STATUSES if value != 'cancelled' %}
+          <div class="col-4"><a href="{{ url_for('bookings.bookings', status=value) }}" class="d-block p-2 rounded-3 bg-light text-reset">
+            <div class="fs-4 fw-bold text-primary">{{ d.bookings_by_status.get(value, 0) }}</div><div class="small text-muted">{{ text.split(' ')[0] }}</div></a></div>
+          {% endfor %}
+        </div>
+        <div class="small fw-semibold text-muted mb-1">Next slots</div>
+        {% for s in d.slots_upcoming %}
+        <a href="{{ url_for('bookings.slot_view', slot_id=s.id) }}" class="d-flex justify-content-between small py-1 border-bottom text-reset">
+          <span>{{ s.date.strftime('%a %d %b') }} {{ s.start_time|t }} · {{ s.site.name }}</span><span class="{{ 'text-danger' if not s.seats_available else 'text-success' }}">{{ s.seats_available }}/{{ s.capacity }} free</span></a>
+        {% else %}<div class="small text-muted">No slots in the next 14 days.</div>{% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if 'enquiries_by_status' in d %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>Escalated enquiries</span><a href="{{ url_for('enquiries.index') }}" class="small">View</a></div>
+      <div class="card-body">
+        {% for value, text in choices.ENQUIRY_STATUSES %}
+        <a href="{{ url_for('enquiries.index', status=value) }}" class="d-flex justify-content-between align-items-center py-1 text-reset">
+          <span>{{ badge(value, choices.ENQUIRY_STATUSES) }}</span><span class="fw-semibold">{{ d.enquiries_by_status.get(value, 0) }}</span></a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if 'faults_recent' in d %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>Latest fault reports</span>{% if can('faults.report') %}<a href="{{ url_for('assets.report_fault') }}" class="small">Report</a>{% endif %}</div>
+      <ul class="list-group list-group-flush">
+        {% for f in d.faults_recent %}
+        <li class="list-group-item"><a href="{{ url_for('assets.fault_view', fault_id=f.id) }}" class="text-reset d-flex justify-content-between gap-2">
+          <span class="small"><span class="fw-semibold">{{ f.title }}</span><br><span class="text-muted">{{ f.site.name if f.site else '' }} · {{ f.reported_at|d }}</span></span>{{ badge(f.severity, choices.FAULT_SEVERITIES) }}</a></li>
+        {% else %}<li class="list-group-item">{{ empty('Nothing reported. All good!', 'fa-circle-check') }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if 'events_upcoming' in d %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>Upcoming events & campaigns</span><a href="{{ url_for('events.index') }}" class="small">View</a></div>
+      <ul class="list-group list-group-flush">
+        {% for e in d.events_upcoming %}
+        <li class="list-group-item"><a href="{{ url_for('events.view', event_id=e.id) }}" class="text-reset d-flex justify-content-between gap-2">
+          <span class="small"><span class="fw-semibold">{{ e.title }}</span><br><span class="text-muted">{{ e.start_at|dt }}</span></span>{{ badge(e.status, choices.EVENT_STATUSES) }}</a></li>
+        {% else %}<li class="list-group-item">{{ empty('No upcoming events.', 'fa-bullhorn') }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if 'my_tasks' in d %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>My open tasks</span><a href="{{ url_for('events.tasks', view='mine') }}" class="small">View</a></div>
+      <ul class="list-group list-group-flush">
+        {% for t in d.my_tasks %}
+        <li class="list-group-item"><a href="{{ url_for('events.task_view', task_id=t.id) }}" class="text-reset d-flex justify-content-between gap-2">
+          <span class="small"><span class="fw-semibold">{{ t.title }}</span><br><span class="{{ 'text-danger' if t.due_date and t.due_date < today else 'text-muted' }}">Due {{ t.due_date|d }}</span></span>{{ badge(t.status, choices.TASK_STATUSES) }}</a></li>
+        {% else %}<li class="list-group-item">{{ empty('No open tasks.', 'fa-list-check') }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if 'my_requests' in d %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>My asset requests</span><a href="{{ url_for('assets.requests_list', mine=1) }}" class="small">View</a></div>
+      <ul class="list-group list-group-flush">
+        {% for r in d.my_requests %}
+        <li class="list-group-item d-flex justify-content-between small"><span>{{ r.asset.name }} ({{ r.asset.tag_number }})<br><span class="text-muted">{{ r.start_date|d }} – {{ r.end_date|d }}</span></span>{{ badge(r.status, choices.ASSET_REQUEST_STATUSES) }}</li>
+        {% else %}<li class="list-group-item">{{ empty('No requests yet.', 'fa-hand-holding') }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+</div>
 {% endblock %}

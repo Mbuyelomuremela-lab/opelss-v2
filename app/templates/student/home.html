@@ -1,13 +1,30 @@
-{% extends "base.html" %} {% block title %} Student | Self-Service {% endblock
-%} {% block navigations %}
-<div class="middle-nav">
-  <ul class="navigations">
-    <li><a href="#" class="nav-link">Micro-Teaching</a></li>
-    <li><a href="#" class="nav-link">Register For Visit</a></li>
-    <li><a href="#" class="nav-link">TippyTube</a></li>
-  </ul>
+{% extends "base.html" %}
+{% block title %}Student Self-Service{% endblock %}
+{% block content %}
+<div class="hero-band p-4 p-lg-5 mb-4">
+  <span class="eyebrow mb-2">Student self-service</span>
+  <h1 class="h2 fw-bold mb-2">How can we help you today?</h1>
+  <p class="text-muted mb-0">No login needed. Choose what you want to do below.</p>
 </div>
-{% endblock %} {% block content %}
-<h1>Student Page</h1>
-<a href="{{ url_for('main.home') }}">go back</a>
+<div class="row g-3">
+  {% for href, icon, colour, title, text, cta in [
+    (url_for('student.register_visit'), 'fa-clipboard-check', 'icon-orange', 'Register your visit', 'You are at a support hub, lab or regional office. Sign the visitor register here.', 'Register visit'),
+    (url_for('student.micro_teaching'), 'fa-chalkboard-user', 'icon-blue', 'Micro-teaching slots', 'See available dates, venues and seats, and book your micro-teaching lesson.', 'See slots'),
+    (url_for('student.manage_booking_start'), 'fa-calendar-check', 'icon-green', 'Manage my booking', 'View, change or cancel your booking. We e-mail you a code to confirm it is you.', 'Manage booking'),
+    (url_for('student.track_enquiry'), 'fa-magnifying-glass', 'icon-green', 'Track my enquiry', 'Use the reference number the support hub gave you to see progress.', 'Track enquiry'),
+  ] %}
+  <div class="col-md-6">
+    <div class="card feature-card p-4">
+      <div class="d-flex gap-3">
+        <span class="feature-icon {{ colour }} flex-shrink-0"><i class="fa-solid {{ icon }}"></i></span>
+        <div>
+          <h2 class="h5 fw-bold">{{ title }}</h2>
+          <p class="text-muted small">{{ text }}</p>
+          <a href="{{ href }}" class="btn btn-sm btn-primary">{{ cta }} <i class="fa-solid fa-arrow-right ms-1"></i></a>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
 {% endblock %}
