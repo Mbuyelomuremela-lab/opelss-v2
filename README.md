@@ -114,7 +114,7 @@ The Compose setup runs two containers: `web` (the Flask app under gunicorn) and 
 ### 1. Clone and configure
 
 ```powershell
-git clone <repository-url> opelss
+git clone https://github.com/Mbuyelomuremela-lab/opelss-v2.git opelss
 cd opelss
 copy .env.example .env
 ```
