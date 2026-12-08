@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-opelss}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-opelss}
+      POSTGRES_DB: ${POSTGRES_DB:-opelss}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-opelss} -d ${POSTGRES_DB:-opelss}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      # the database URI always points at the compose "db" service
+      DATABASE_URI: postgresql+psycopg://${POSTGRES_USER:-opelss}:${POSTGRES_PASSWORD:-opelss}@db:5432/${POSTGRES_DB:-opelss}
+      PORT: 8000
+      UPLOAD_FOLDER: /app/instance/uploads
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    volumes:
+      - uploads:/app/instance/uploads
+
+volumes:
+  pgdata:
+  uploads:

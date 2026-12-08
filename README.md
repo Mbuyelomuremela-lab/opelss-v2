@@ -1,26 +1,278 @@
 # OPELSS
 
-Flask app for the UNISA College of Education ODeL Acceleration Unit: support hubs, e-learning labs and HQ.
+**OPELSS** is a Flask web app for the UNISA College of Education ODeL Acceleration Unit. It runs the day-to-day work of the support hubs, e-learning labs, teacher centres, regional offices and HQ: assets, visitors, micro-teaching bookings, enquiries, events, tasks and staff attendance, with role-based permissions throughout.
 
-- **Students** (no login): track escalated enquiries, sign the visitor register at a hub, see micro-teaching slots, and book / change / cancel a booking (confirmed with an e-mailed one-time PIN).
-- **Staff** (login): assets & facility faults, asset loan requests, visitors, micro-teaching slots and attendance marking, enquiries, events & campaigns with approvals, tasks, clock in / out and timesheets, exports to Excel / CSV, and role / user permissions.
+The app has two sides:
 
-## Setup
+- **Student site** (`/students`, no login) for students visiting a hub or booking a micro-teaching session.
+- **Staff site** (`/staff`, login required) for interns, hub staff, lab staff and HQ.
+
+---
+
+## Table of contents
+
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
+- [Quick start with Docker (recommended)](#quick-start-with-docker-recommended)
+- [Local setup without Docker](#local-setup-without-docker)
+- [Configuration](#configuration)
+- [CLI commands](#cli-commands)
+- [First steps as admin](#first-steps-as-admin)
+- [Business rules built in](#business-rules-built-in)
+- [Database migrations](#database-migrations)
+- [Upgrading](#upgrading)
+- [E-mail](#e-mail)
+- [Troubleshooting](#troubleshooting)
+- [Notes](#notes)
+
+---
+
+## Features
+
+### Student site (no login)
+
+| Feature | What it does |
+| --- | --- |
+| Track an enquiry | Look up an escalated enquiry and see its full, time-stamped status timeline. |
+| Visitor register | Sign the visitor register when visiting a support hub, lab or regional office. |
+| Micro-teaching slots | Browse available micro-teaching dates and venues with seats remaining. |
+| Book / change / cancel | Book a micro-teaching slot, then change or cancel it. Every action is confirmed with a one-time PIN sent by e-mail. |
+
+### Staff site (login required)
+
+| Area | What it does |
+| --- | --- |
+| Dashboard | Overview of open items for the user's site (or all sites for HQ). |
+| Assets | Asset register with tag, serial number, photo, condition and status; records who created, updated and verified each asset, with a full change history. |
+| Facility faults | Report non-functional assets and facility problems and track them to resolution. |
+| Asset requests | Request to take an available asset out of the office; approval puts it *on loan* until returned. |
+| Visitors | View and manage the visitor register for labs, hubs and regional offices. |
+| Micro-teaching | Create slots, manage bookings, mark attendance (attended / absent), grant extra reschedule chances. |
+| Enquiries | Log enquiries at a hub, escalate to HQ, assign, and move them through their status timeline. |
+| Events & campaigns | Plan events, submit for approval, approve / decline with comments, run and complete them; book equipment for events. |
+| Tasks | Assign tasks to staff and track their status. |
+| Attendance | Clock in / clock out (location-checked for site-based roles), early clock-out reasons, monthly timesheets as Excel / CSV. |
+| Reports & exports | Export assets, faults, asset requests, visitors, attendance, bookings, booking history, slots, enquiries, events and tasks to Excel (`.xlsx`) or CSV, filtered by site and date. |
+| Profile | Personal details, workplace, addresses, qualifications, profile picture and password change. |
+| Administration | Sites & hubs (with GPS point and login radius), roles & permissions, staff accounts (create, activate / deactivate, reset password), per-user permission grants, audit log. |
+
+### Security
+
+- Role- and permission-based access on every action, with per-site data scoping.
+- CSRF protection on every form.
+- Location (geofence) check on login and clock in / out for site-based roles.
+- Temporary passwords that must be changed on first login.
+- Session timeout after 30 minutes of inactivity; secure cookies in production.
+- Uploaded files are stored outside the static folder and only served to logged-in staff.
+
+---
+
+## Tech stack
+
+- **Python 3.12+**, **Flask 3**
+- **PostgreSQL** via SQLAlchemy 2 and psycopg 3
+- Flask-Login, Flask-WTF (CSRF), Flask-Migrate (Alembic)
+- openpyxl for Excel exports
+- Bootstrap front end (Jinja2 templates)
+- Gunicorn + Docker / Docker Compose for deployment
+
+---
+
+## Project structure
+
+```
+opelss/
+├── app/
+│   ├── __init__.py          # app factory, template helpers, error handlers, CLI commands
+│   ├── config.py            # settings read from environment variables
+│   ├── extensions.py        # db, migrate, login manager, csrf
+│   ├── models/              # SQLAlchemy models (users, sites, assets, bookings, events, ...)
+│   ├── routes/              # blueprints: student, auth, dashboard, assets, bookings, ...
+│   ├── services/            # permissions, exporter, mailer, OTP
+│   ├── utils/               # helpers, security, time formatting
+│   ├── templates/           # Jinja2 templates
+│   └── static/              # css, js, images
+├── migrations/              # Alembic migrations
+├── instance/uploads/        # uploaded files (created at runtime, not committed)
+├── Dockerfile
+├── docker-compose.yml
+├── docker-entrypoint.sh     # waits for the DB, runs migrations, starts gunicorn
+├── requirements.txt
+├── .env.example
+└── run.py                   # development entry point
+```
+
+---
+
+## Quick start with Docker (recommended)
+
+**Requirements:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with the Compose plugin).
+
+The Compose setup runs two containers: `web` (the Flask app under gunicorn) and `db` (PostgreSQL 16). Database data and uploads are kept in named volumes, so they survive restarts and rebuilds.
+
+### 1. Clone and configure
+
+```powershell
+git clone <repository-url> opelss
+cd opelss
+copy .env.example .env
+```
+
+Edit `.env` and set at least:
+
+```ini
+SECRET_KEY=<a long random string>
+FLASK_ENV=production
+```
+
+Generate a secret key with:
+
+```powershell
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+You do **not** need to set `DATABASE_URI` or `PORT` for Docker — Compose points the app at its own `db` container and serves it on port 8000. To change the database credentials, add `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` to `.env` (before the first start).
+
+### 2. Build and start
+
+```powershell
+docker compose up -d --build
+```
+
+On every start the container waits for the database, runs `flask db upgrade` and `flask sync-permissions`, then starts gunicorn.
+
+### 3. Create the admin account (first run only)
+
+```powershell
+docker compose exec web flask init-system
+```
+
+This creates the permissions, default roles, the HQ site and the admin account. It asks for the admin e-mail and password.
+
+### 4. Open the app
+
+- Home: <http://localhost:8000>
+- Student site: <http://localhost:8000/students>
+- Staff login: <http://localhost:8000/auth/login>
+
+### Everyday Docker commands
+
+| Task | Command |
+| --- | --- |
+| Start | `docker compose up -d` |
+| Stop | `docker compose down` |
+| Rebuild after code changes | `docker compose up -d --build` |
+| Follow the logs (incl. OTP e-mails) | `docker compose logs -f web` |
+| Run a Flask command | `docker compose exec web flask <command>` |
+| Open a shell in the app container | `docker compose exec web sh` |
+| Open `psql` | `docker compose exec db psql -U opelss -d opelss` |
+| Back up the database | `docker compose exec db pg_dump -U opelss opelss > backup.sql` |
+| Delete everything, **including data** | `docker compose down -v` |
+
+Optional settings for the Compose setup (in `.env`):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WEB_PORT` | `8000` | Port on your machine the app is published on |
+| `GUNICORN_WORKERS` | `3` | Number of gunicorn worker processes |
+| `RUN_MIGRATIONS` | `1` | Set to `0` to skip migrations on start |
+
+### Running the image without Compose
+
+If you already have a PostgreSQL server:
+
+```powershell
+docker build -t opelss .
+```
+
+```powershell
+docker run -d --name opelss -p 8000:8000 --env-file .env -e DATABASE_URI="postgresql+psycopg://user:pass@host:5432/opelss" -v opelss_uploads:/app/instance/uploads opelss
+```
+
+---
+
+## Local setup without Docker
+
+**Requirements:** Python 3.12+, PostgreSQL 14+.
+
+### 1. Create the database
+
+```sql
+CREATE USER opelss WITH PASSWORD 'opelss';
+CREATE DATABASE opelss OWNER opelss;
+```
+
+### 2. Install
+
+Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env   # then fill in SECRET_KEY and DATABASE_URI
-$env:FLASK_APP = "run.py"
+copy .env.example .env
+```
+
+macOS / Linux:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Edit `.env`: set `PORT` (e.g. `5000`), `SECRET_KEY`, `DATABASE_URI` (e.g. `postgresql+psycopg://opelss:opelss@localhost:5432/opelss`) and `FLASK_ENV=development`.
+
+### 3. Initialise
+
+```powershell
+$env:FLASK_APP = "run.py"     # bash: export FLASK_APP=run.py
 flask db upgrade
-flask init-system        # creates permissions, default roles, the HQ site and the default admin account
+flask init-system
+```
+
+### 4. Run
+
+```powershell
 python run.py
 ```
 
-`flask init-system` asks for the admin e-mail and password. Run it again any time to reset the admin password. Add `--reset-role-permissions` to put the default permissions back on the six built-in roles.
+The development server runs with debug on, at `http://localhost:<PORT>`.
 
-After upgrading the code, run `flask db upgrade` and `flask sync-permissions` (adds any new permission codes).
+---
+
+## Configuration
+
+All settings come from environment variables (loaded from `.env`). See [.env.example](.env.example).
+
+| Variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `SECRET_KEY` | yes | – | Signs sessions and CSRF tokens. Use a long random value. |
+| `DATABASE_URI` | yes (local) | – | SQLAlchemy URI, e.g. `postgresql+psycopg://user:pass@host:5432/db`. Set automatically by Compose. |
+| `PORT` | no | `3000` | Port for `python run.py` (Docker uses 8000). |
+| `FLASK_ENV` | no | – | `production` turns on secure (HTTPS-only) cookies. |
+| `UPLOAD_FOLDER` | no | `instance/uploads` | Where asset photos, profile pictures and event documents are stored. |
+| `MAX_UPLOAD_MB` | no | `15` | Largest upload allowed, in MB. |
+| `DEFAULT_GEOFENCE_RADIUS_M` | no | `200` | Login radius (metres) used when a site has none set. |
+| `OTP_TTL_MINUTES` | no | `10` | Minutes a student's e-mailed one-time PIN stays valid. |
+| `MAIL_BACKEND` | no | `console` | `console` prints e-mails to the server log. |
+
+---
+
+## CLI commands
+
+Run with `flask <command>` locally, or `docker compose exec web flask <command>` in Docker.
+
+| Command | What it does |
+| --- | --- |
+| `flask init-system` | Creates permissions, the six default roles, the HQ site and the admin account. Run again any time to reset the admin password. Options: `--email`, `--name`, `--password`, `--reset-role-permissions` (puts the default permissions back on the built-in roles). |
+| `flask sync-permissions` | Adds new permission codes after an upgrade, keeping existing role assignments. |
+| `flask db upgrade` | Applies database migrations. |
+| `flask db migrate -m "message"` | Generates a new migration after changing models. |
+
+---
 
 ## First steps as admin
 
@@ -30,7 +282,9 @@ After upgrading the code, run `flask db upgrade` and `flask sync-permissions` (a
    - `permissions.grant`: hand out permissions the user holds themself. `permissions.delegate`: also hand out the right to grant.
 3. **Staff accounts**: create accounts. A temporary password is shown once; the person must change it when they first log in.
 
-## Rules built in
+---
+
+## Business rules built in
 
 | Area | Rule |
 | --- | --- |
@@ -42,11 +296,60 @@ After upgrading the code, run `flask db upgrade` and `flask sync-permissions` (a
 | Enquiries | Hub staff can edit or delete an enquiry only while it is *open*. Once HQ assigns it, it is locked. Each status change is time-stamped and kept in the timeline the student sees. |
 | Events | Plans go draft → awaiting approval → approved / declined (with a comment) → in progress → completed. |
 
+---
+
+## Database migrations
+
+After changing a model:
+
+```powershell
+flask db migrate -m "describe the change"
+flask db upgrade
+```
+
+Commit the new file in `migrations/versions/`. In Docker, migrations are applied automatically when the `web` container starts.
+
+---
+
+## Upgrading
+
+Local:
+
+```powershell
+git pull
+pip install -r requirements.txt
+flask db upgrade
+flask sync-permissions
+```
+
+Docker:
+
+```powershell
+git pull
+docker compose up -d --build
+```
+
+---
+
 ## E-mail
 
-No mail provider is set up yet: the student OTP e-mails are printed in the server console (`MAIL_BACKEND=console`). To send real e-mail, implement `send_email` in `app/services/mailer.py`.
+No mail provider is set up yet: the student OTP e-mails are printed in the server console (`MAIL_BACKEND=console`). In Docker, read them with `docker compose logs -f web`. To send real e-mail, implement `send_email` in `app/services/mailer.py`.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Can't stay logged in over plain HTTP on a server | `FLASK_ENV=production` makes cookies HTTPS-only. Put the app behind an HTTPS reverse proxy, or use `FLASK_ENV=development` for testing. (`http://localhost` works in most browsers.) |
+| Location check always fails | Browser GPS only works over HTTPS or on `localhost`, and the user must allow location access. Check the site's GPS point and radius. |
+| "Form expired" | The CSRF token is older than the session. Refresh the page and submit again. |
+| `web` container keeps restarting | Run `docker compose logs web`. Usually a missing `SECRET_KEY` or the database not being reachable. |
+| Port 8000 already in use | Set `WEB_PORT=8080` (or any free port) in `.env` and run `docker compose up -d`. |
+
+---
 
 ## Notes
 
-- Uploaded files are stored in `instance/uploads/` (not committed) and are only served to logged-in staff.
+- Uploaded files are stored in `instance/uploads/` (not committed; a Docker volume in Compose) and are only served to logged-in staff.
 - The location check relies on the browser's GPS reading, which a determined user can fake. It also only works over HTTPS (or on localhost).
