@@ -25,7 +25,7 @@ class Config:
 
     # uploads (asset photos, profile pictures, event documents) are kept outside the
     # static folder and served only to logged-in staff
-    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", os.path.join(BASE_DIR, "instance", "uploads"))
+    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER") or os.path.join(BASE_DIR, "instance", "uploads")
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_UPLOAD_MB", 15)) * 1024 * 1024
 
     # CSRF tokens on every form

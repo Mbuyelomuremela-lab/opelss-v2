@@ -166,8 +166,8 @@ This creates the permissions, default roles, the HQ site and the admin account. 
 | Follow the logs (incl. OTP e-mails) | `docker compose logs -f web` |
 | Run a Flask command | `docker compose exec web flask <command>` |
 | Open a shell in the app container | `docker compose exec web sh` |
-| Open `psql` | `docker compose exec db psql -U opelss -d opelss` |
-| Back up the database | `docker compose exec db pg_dump -U opelss opelss > backup.sql` |
+| Open `psql` (default credentials) | `docker compose exec db psql -U opelss -d opelss` |
+| Back up the database | `docker compose exec db pg_dump -U opelss -f /tmp/backup.sql opelss` then `docker compose cp db:/tmp/backup.sql backup.sql` |
 | Delete everything, **including data** | `docker compose down -v` |
 
 Optional settings for the Compose setup (in `.env`):
@@ -187,7 +187,7 @@ docker build -t opelss .
 ```
 
 ```powershell
-docker run -d --name opelss -p 8000:8000 --env-file .env -e DATABASE_URI="postgresql+psycopg://user:pass@host:5432/opelss" -v opelss_uploads:/app/instance/uploads opelss
+docker run -d --name opelss -p 8000:8000 --env-file .env -e PORT=8000 -e DATABASE_URI="postgresql+psycopg://user:pass@host:5432/opelss" -v opelss_uploads:/app/instance/uploads opelss
 ```
 
 ---
@@ -341,10 +341,11 @@ No mail provider is set up yet: the student OTP e-mails are printed in the serve
 
 | Problem | Fix |
 | --- | --- |
+| Server error when logging in or submitting a form right after setup | Check that `SECRET_KEY` is set in `.env`, then restart (`docker compose up -d`). |
 | Can't stay logged in over plain HTTP on a server | `FLASK_ENV=production` makes cookies HTTPS-only. Put the app behind an HTTPS reverse proxy, or use `FLASK_ENV=development` for testing. (`http://localhost` works in most browsers.) |
 | Location check always fails | Browser GPS only works over HTTPS or on `localhost`, and the user must allow location access. Check the site's GPS point and radius. |
 | "Form expired" | The CSRF token is older than the session. Refresh the page and submit again. |
-| `web` container keeps restarting | Run `docker compose logs web`. Usually a missing `SECRET_KEY` or the database not being reachable. |
+| `web` container keeps restarting | Run `docker compose logs web`. Usually the database is not reachable or a migration failed; the log shows which. |
 | Port 8000 already in use | Set `WEB_PORT=8080` (or any free port) in `.env` and run `docker compose up -d`. |
 
 ---
