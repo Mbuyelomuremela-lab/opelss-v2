@@ -24,7 +24,7 @@
     {% for f in page.items %}
       <tr onclick="location.href='{{ url_for('assets.fault_view', fault_id=f.id) }}'" style="cursor:pointer">
         <td class="fw-semibold">{{ f.reference }}</td>
-        <td>{{ f.title }}<div class="small text-muted">{{ label(cats, f.category) }}{% if f.asset %} · {{ f.asset.tag_number }}{% endif %}</div></td>
+        <td>{{ f.title }}<div class="small text-muted">{{ label(cats, f.category) }}{% if f.asset %} · {{ f.asset.ref }}{% endif %}</div></td>
         <td class="small">{{ f.site.name if f.site else '—' }}</td>
         <td>{{ badge(f.severity, choices.FAULT_SEVERITIES) }}</td>
         <td>{{ badge(f.status, choices.FAULT_STATUSES) }}</td>

@@ -8,6 +8,8 @@
     <h1 class="h3 page-title mt-2">Book your micro-teaching lesson</h1>
     <div class="card p-3 mb-3 border-start border-4 border-success">
       <div class="fw-semibold">{{ slot.site.name }}</div>
+      {% if slot.site.physical_address %}<div class="small"><i class="fa-solid fa-location-dot text-success me-1"></i>{{ slot.site.physical_address }}</div>{% endif %}
+      {% if slot.notes %}<div class="small text-muted">{{ slot.notes }}</div>{% endif %}
       <div class="text-muted small">{{ slot.date.strftime('%A %d %B %Y') }}, {{ slot.start_time|t }} – {{ slot.end_time|t }} · {{ slot.seats_available }} seat{{ 's' if slot.seats_available != 1 }} left</div>
     </div>
     <form method="post" class="card p-4">

@@ -1,4 +1,4 @@
-/* OPELSS theme — matches the live app (opelss.vercel.app): Bootstrap 5.3 + these brand tokens */
+/* OPELSS theme â€” matches the live app (opelss.vercel.app): Bootstrap 5.3 + these brand tokens */
 :root {
   --dark-blue: #0d3b66;
   --dark-blue-700: #0a3160;
@@ -73,7 +73,8 @@ a { text-decoration: none; }
 .navbar { background-color: rgba(255,255,255,.95); }
 .navbar .nav-link { color: var(--ink); font-weight: 500; }
 .navbar .nav-link:hover, .navbar .nav-link.active { color: var(--dark-blue); }
-.brand-logo { height: 38px; width: auto; }
+.brand-logo { height: 50px; width: auto; }
+.about-text { font-size: 1.05rem; line-height: 1.65; }
 .hero-band { background: linear-gradient(135deg, #eef2f7 0%, #e7f0ea 100%); border-radius: 1.5rem; }
 .hero-visual { background: linear-gradient(135deg, var(--navy) 0%, var(--forest) 100%); border-radius: 1.5rem; color: #fff; }
 .hero-visual .stat { background: rgba(255,255,255,.12); border-radius: 1rem; padding: .9rem 1rem; }
@@ -94,7 +95,7 @@ a { text-decoration: none; }
   transition: transform .25s ease;
 }
 .sidebar .sidebar-brand { padding: 1.1rem 1.25rem; border-bottom: 1px solid rgba(255,255,255,.08); }
-.sidebar .sidebar-brand img { height: 34px; background: #fff; border-radius: 8px; padding: 2px; }
+.sidebar .sidebar-brand img { height: 42px; background: #fff; border-radius: 8px; padding: 2px; }
 .sidebar .section-label { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.45); padding: 1rem 1.25rem .35rem; }
 .sidebar .nav-link { color: rgba(255,255,255,.85); border-radius: .75rem; margin: 0 .6rem; padding: .5rem .8rem; display: flex; align-items: center; gap: .7rem; font-size: .93rem; }
 .sidebar .nav-link i { width: 18px; text-align: center; opacity: .9; }

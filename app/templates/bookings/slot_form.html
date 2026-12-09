@@ -1,5 +1,5 @@
 {% extends "staff/layout.html" %}
-{% from "macros/ui.html" import csrf, site_options with context %}
+{% from "macros/ui.html" import csrf with context %}
 {% block title %}{{ 'Edit slot' if slot else 'New slot' }}{% endblock %}
 {% block content %}
 <a href="{{ url_for('bookings.slots') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Slots</a>
@@ -7,18 +7,41 @@
 <form method="post" class="card p-4" style="max-width:760px">
   {{ csrf() }}
   <div class="row g-3">
-    <div class="col-12"><label class="form-label">Venue (lab or regional office) *</label><select name="site_id" class="form-select" required>{{ site_options(sites, form.get('site_id'), 'Choose') }}</select></div>
+    <div class="col-12"><label class="form-label">Venue (centre or regional office) *</label>
+      <select name="site_id" id="venue" class="form-select" required>
+        <option value="">Choose</option>
+        {% for s in sites %}<option value="{{ s.id }}" data-address="{{ s.physical_address or '' }}" {% if form.get('site_id')|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      </select></div>
+    <div class="col-12">
+      <label class="form-label">Venue address <span class="small text-muted fw-normal">(shown to students)</span></label>
+      <div id="venueAddress" class="form-control bg-light" style="min-height:2.4rem"></div>
+      <div class="form-text" id="venueAddressHint">Comes from the site's physical address under Sites &amp; regions.</div>
+    </div>
     <div class="col-md-4"><label class="form-label">Date *</label><input type="date" name="date" class="form-control" value="{{ form.get('date', '') }}" required></div>
     <div class="col-md-4"><label class="form-label">Start *</label><input type="time" name="start_time" class="form-control" value="{{ form.get('start_time', '') }}" required></div>
     <div class="col-md-4"><label class="form-label">End *</label><input type="time" name="end_time" class="form-control" value="{{ form.get('end_time', '') }}" required></div>
     <div class="col-md-4"><label class="form-label">Seats *</label><input type="number" min="1" name="capacity" class="form-control" value="{{ form.get('capacity', 10) }}" required></div>
-    {% if not slot %}
-    <div class="col-md-4"><label class="form-label">Repeat weekly for</label><div class="input-group"><input type="number" min="1" max="26" name="repeat_weeks" class="form-control" value="{{ form.get('repeat_weeks', 1) }}"><span class="input-group-text">weeks</span></div></div>
-    {% else %}
+    {% if slot %}
     <div class="col-md-4"><label class="form-label">Status</label><select name="active" class="form-select"><option value="1" {% if form.get('active') == '1' %}selected{% endif %}>Open for booking</option><option value="0" {% if form.get('active') == '0' %}selected{% endif %}>Closed / hidden</option></select></div>
     {% endif %}
-    <div class="col-12"><label class="form-label">Notes for students</label><input name="notes" class="form-control" value="{{ form.get('notes', '') }}" placeholder="e.g. Bring your lesson plan"></div>
+    <div class="col-12"><label class="form-label">Directions / notes for students</label><input name="notes" class="form-control" maxlength="255" value="{{ form.get('notes', '') }}" placeholder="e.g. Room 3, first floor; parking at the back gate; bring your lesson plan"></div>
   </div>
   <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button></div>
 </form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const sel = document.getElementById('venue'), box = document.getElementById('venueAddress'), hint = document.getElementById('venueAddressHint');
+  function sync() {
+    const opt = sel.selectedOptions[0], addr = opt ? opt.dataset.address : '';
+    box.textContent = sel.value ? (addr || 'No address recorded for this venue') : '';
+    box.classList.toggle('text-danger', !!sel.value && !addr);
+    hint.textContent = sel.value && !addr
+      ? 'Students need the address to find the venue: ask someone with "Manage sites" to add it under Sites & regions first.'
+      : "Comes from the site's physical address under Sites & regions.";
+  }
+  sel.addEventListener('change', sync); sync();
+})();
+</script>
 {% endblock %}

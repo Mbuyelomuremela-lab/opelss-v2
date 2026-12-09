@@ -17,6 +17,7 @@
       <div class="section-label">Overview</div>
       {% if can('dashboard.view') %}{{ nav('dashboard.index', 'fa-gauge-high', 'Dashboard') }}{% endif %}
       {% if can_any('attendance.clock', 'attendance.view_all') %}{{ nav('attendance.my_attendance', 'fa-clock', 'My attendance') }}{% endif %}
+      {% if can_any('attendance.offsite_request', 'attendance.offsite_approve') %}<a href="{{ url_for('offsite.index') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('offsite.') %}active{% endif %}"><i class="fa-solid fa-plane-departure"></i><span>Off-site work</span>{% set on = offsite_pending_count() %}{% if on %}<span class="badge rounded-pill text-bg-warning ms-auto" title="{{ on }} to approve">{{ on }}</span>{% endif %}</a>{% endif %}
       {% if can_any('tasks.view', 'tasks.assign') %}{{ nav('events.tasks', 'fa-list-check', 'Tasks', 'events.task') }}{% endif %}
 
       {% if can_any('assets.view', 'faults.view', 'asset_requests.view', 'asset_requests.create') %}

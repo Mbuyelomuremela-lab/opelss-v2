@@ -1,6 +1,4 @@
 """Staff side of micro-teaching: slots, bookings and attendance marking."""
-from datetime import timedelta
-
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
 from flask_login import current_user
 from sqlalchemy import func, or_
@@ -73,8 +71,12 @@ def slots():
 def _apply_slot(slot, form):
     errors = []
     site_id = parse_uuid(form.get("site_id"))
-    if site_id not in {s.id for s in _sites()}:
+    venues = {s.id: s for s in _sites()}
+    if site_id not in venues:
         errors.append("Choose a venue.")
+    elif not venues[site_id].physical_address:
+        errors.append(f"{venues[site_id].name} has no physical address yet, and students need it to find the venue. "
+                      "Ask someone with 'Manage sites' to add it under Sites & regions.")
     d, start, end = parse_date(form.get("date")), parse_time(form.get("start_time")), parse_time(form.get("end_time"))
     if not d:
         errors.append("Choose a date.")
@@ -100,24 +102,19 @@ def _apply_slot(slot, form):
 @permission_required("bookings.manage_slots")
 def slot_create():
     if request.method == "POST":
-        repeat = min(max(parse_int(request.form.get("repeat_weeks"), 1) or 1, 1), 26)
-        created = 0
-        for week in range(repeat):
-            slot = MicroTeachingSlot(created_by_id=current_user.id)
-            errors = _apply_slot(slot, request.form)
-            if errors:
-                db.session.rollback()
-                for e in errors:
-                    flash(e, "danger")
-                return render_template("bookings/slot_form.html", slot=None, form=request.form, sites=_sites()), 400
-            slot.date = slot.date + timedelta(weeks=week)
-            db.session.add(slot)
-            created += 1
+        slot = MicroTeachingSlot(created_by_id=current_user.id)
+        errors = _apply_slot(slot, request.form)
+        if errors:
+            db.session.rollback()
+            for e in errors:
+                flash(e, "danger")
+            return render_template("bookings/slot_form.html", slot=None, form=request.form, sites=_sites()), 400
+        db.session.add(slot)
         db.session.commit()
-        flash(f"{created} slot{'s' if created > 1 else ''} created.", "success")
+        flash("Slot created.", "success")
         return redirect(url_for("bookings.slots"))
     return render_template("bookings/slot_form.html", slot=None, sites=_sites(),
-                           form={"site_id": str(current_user.site_id or ""), "capacity": 10, "repeat_weeks": 1,
+                           form={"site_id": str(current_user.site_id or ""), "capacity": 10,
                                  "start_time": "09:00", "end_time": "11:00"})
 
 

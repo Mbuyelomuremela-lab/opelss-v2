@@ -13,7 +13,10 @@ class Asset(db.Model):
     __tablename__ = "assets"
 
     id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    tag_number = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    # the UNISA asset tag. Empty when the item has no visible tag (tag_missing): the item is then known by
+    # `ref` until someone fills in the tag number
+    tag_number = db.Column(db.String(50), unique=True, index=True)
+    tag_missing = db.Column(db.Boolean, default=False, nullable=False, index=True)
     serial_number = db.Column(db.String(100), index=True)
     name = db.Column(db.String(150), nullable=False)
     asset_class = db.Column(db.String(20), nullable=False, default="equipment")
@@ -44,6 +47,13 @@ class Asset(db.Model):
     faults = db.relationship("FaultReport", back_populates="asset", order_by="FaultReport.reported_at.desc()")
     requests = db.relationship("AssetRequest", back_populates="asset", cascade="all, delete-orphan",
                                order_by="AssetRequest.created_at.desc()")
+
+    @property
+    def ref(self):
+        """What to call the asset: its tag number, or a stable stand-in while it has no visible tag."""
+        if self.tag_number:
+            return self.tag_number
+        return f"NO-TAG-{str(self.id)[:6].upper()}" if self.id else "NO-TAG"
 
     @property
     def is_requestable(self):

@@ -43,7 +43,7 @@ def ds_assets(start, end, site_id):
     headers = ["Tag number", "Serial number", "Name", "Class", "Category", "Brand", "Model", "Site", "Location",
                "Condition", "Status", "Recorded by", "Date loaded", "Last updated by",
                "Last updated at", "Verified by", "Verified at", "Notes"]
-    rows = [[a.tag_number, a.serial_number, a.name, a.asset_class, label(CAT, a.category), a.brand, a.model, _site(a),
+    rows = [[a.ref, a.serial_number, a.name, a.asset_class, label(CAT, a.category), a.brand, a.model, _site(a),
              a.location, label(ASSET_CONDITIONS, a.condition), label(ASSET_STATUSES, a.status),
              _name(a.created_by), a.created_at, _name(a.updated_by), a.updated_at, _name(a.verified_by), a.verified_at,
              a.notes] for a in q.order_by(Asset.tag_number).all()]
@@ -56,7 +56,7 @@ def ds_faults(start, end, site_id):
         q = q.filter(FaultReport.site_id == site_id)
     headers = ["Reference", "Site", "Asset tag", "Category", "Title", "Description", "Severity", "Status",
                "Reported by", "Reported at", "Assigned to", "Resolved at", "Resolution"]
-    rows = [[f.reference, _site(f), f.asset.tag_number if f.asset else "", label(CAT, f.category), f.title,
+    rows = [[f.reference, _site(f), f.asset.ref if f.asset else "", label(CAT, f.category), f.title,
              f.description, f.severity, label(FAULT_STATUSES, f.status), _name(f.reported_by), f.reported_at,
              _name(f.assigned_to), f.resolved_at, f.resolution_note] for f in q.order_by(FaultReport.reported_at).all()]
     return headers, rows
@@ -68,7 +68,7 @@ def ds_asset_requests(start, end, site_id):
         q = q.filter(Asset.site_id == site_id)
     headers = ["Asset tag", "Asset", "Site", "Requested by", "Requested at", "Purpose", "Destination", "From", "To",
                "Status", "Reviewed by", "Reviewed at", "Review note", "Returned at", "Returned condition"]
-    rows = [[r.asset.tag_number, r.asset.name, _site(r.asset), _name(r.requested_by), r.created_at, r.purpose,
+    rows = [[r.asset.ref, r.asset.name, _site(r.asset), _name(r.requested_by), r.created_at, r.purpose,
              r.destination, r.start_date, r.end_date, label(ASSET_REQUEST_STATUSES, r.status), _name(r.reviewed_by),
              r.reviewed_at, r.review_note, r.returned_at, r.returned_condition]
             for r in q.order_by(AssetRequest.created_at).all()]

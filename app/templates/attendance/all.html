@@ -19,7 +19,7 @@
     {% for u in users %}{% set r = recs.get(u.id) %}
       <tr>
         <td><div class="d-flex align-items-center gap-2">{{ avatar(u) }}<div><div class="fw-semibold">{{ u.full_name }}</div><div class="small text-muted">{{ u.role_name }}</div></div></div></td>
-        <td class="small">{{ u.site.name if u.site else '—' }}</td>
+        <td class="small">{{ u.site.name if u.site else '—' }}{% set away = offsite.get(u.id) %}{% if away %}<div><a href="{{ url_for('offsite.view', req_id=away.id) }}" class="badge text-bg-info text-decoration-none" title="{{ away.destination }}"><i class="fa-solid fa-plane-departure"></i> Off-site</a></div>{% endif %}</td>
         <td>{% if r and r.clock_in %}{{ r.clock_in|t }}{% else %}<span class="badge text-bg-light">Not in</span>{% endif %}</td>
         <td>{{ r.clock_out|t if r else '—' }}</td>
         <td>{{ r.hours if r and r.hours is not none else '—' }}</td>

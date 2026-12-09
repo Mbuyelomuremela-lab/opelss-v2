@@ -3,12 +3,11 @@
 {% block content %}
 <div class="hero-band p-4 p-lg-5 mb-4">
   <span class="eyebrow mb-2">Student self-service</span>
-  <h1 class="h2 fw-bold mb-2">How can we help you today?</h1>
-  <p class="text-muted mb-0">No login needed. Choose what you want to do below.</p>
+  <h1 class="h2 fw-bold mb-0">How can we help you today?</h1>
 </div>
 <div class="row g-3">
   {% for href, icon, colour, title, text, cta in [
-    (url_for('student.register_visit'), 'fa-clipboard-check', 'icon-orange', 'Register your visit', 'You are at a support hub, lab or regional office. Sign the visitor register here.', 'Register visit'),
+    (url_for('student.register_visit'), 'fa-clipboard-check', 'icon-orange', 'Register your visit', 'You are at a teacher centre, e-learning lab or regional office. Sign the visitor register here.', 'Register visit'),
     (url_for('student.micro_teaching'), 'fa-chalkboard-user', 'icon-blue', 'Micro-teaching slots', 'See available dates, venues and seats, and book your micro-teaching lesson.', 'See slots'),
     (url_for('student.manage_booking_start'), 'fa-calendar-check', 'icon-green', 'Manage my booking', 'View, change or cancel your booking, or reschedule after a missed lesson. We e-mail you a code to confirm it is you.', 'Manage booking'),
     (url_for('student.track_enquiry'), 'fa-magnifying-glass', 'icon-green', 'Track my enquiry', 'Use the reference number the support hub gave you to see progress.', 'Track enquiry'),

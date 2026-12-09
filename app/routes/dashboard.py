@@ -1,5 +1,3 @@
-from datetime import timedelta
-
 from flask import Blueprint, render_template, redirect, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import func
@@ -8,6 +6,7 @@ from app.extensions import db
 from app.models import (Asset, FaultReport, AssetRequest, Visitor, MicroTeachingSlot, MicroTeachingBooking,
                         Enquiry, Event, Task, AttendanceRecord)
 from app.routes.attendance import today_record
+from app.routes.offsite import pending_count as offsite_pending_count
 from app.utils.security import scope_query
 from app.utils.timeutil import now, today
 
@@ -38,6 +37,7 @@ def index():
         d["assets_by_status"] = _group_count(q, Asset.status)
         d["assets_by_condition"] = _group_count(q, Asset.condition)
         d["assets_unverified"] = q.filter(Asset.verified_at.is_(None)).count()
+        d["assets_no_tag"] = q.filter(Asset.tag_missing.is_(True)).count()
 
     if can("faults.view"):
         q = scope_query(FaultReport.query, FaultReport.site_id).filter(FaultReport.status.notin_(["resolved", "closed"]))
@@ -64,14 +64,11 @@ def index():
              .group_by(Visitor.purpose).all(), key=lambda r: -r[1])[:6]
 
     if can("bookings.view"):
-        slots = scope_query(MicroTeachingSlot.query, MicroTeachingSlot.site_id).filter(
-            MicroTeachingSlot.active.is_(True), MicroTeachingSlot.date >= t, MicroTeachingSlot.date <= t + timedelta(days=14))
-        slots = slots.order_by(MicroTeachingSlot.date, MicroTeachingSlot.start_time).all()
-        d["slots_upcoming"] = slots[:6]
-        d["seats_available"] = sum(s.seats_available for s in slots)
         bq = scope_query(MicroTeachingBooking.query.join(MicroTeachingSlot), MicroTeachingSlot.site_id)
         d["bookings_by_status"] = _group_count(bq, MicroTeachingBooking.status)
-        d["bookings_to_mark"] = bq.filter(MicroTeachingBooking.status == "awaiting", MicroTeachingSlot.date <= t).count()
+
+    if can("attendance.offsite_approve"):
+        d["offsite_pending"] = offsite_pending_count()
 
     if can("enquiries.view"):
         q = scope_query(Enquiry.query, Enquiry.site_id)

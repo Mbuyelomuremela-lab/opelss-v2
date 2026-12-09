@@ -79,7 +79,7 @@
       <ul class="list-group list-group-flush">
         {% for ea in ev.equipment %}
         <li class="list-group-item d-flex justify-content-between align-items-center small">
-          <span><a href="{{ url_for('assets.view', asset_id=ea.asset.id) }}">{{ ea.asset.tag_number }}</a> · {{ ea.asset.name }}
+          <span><a href="{{ url_for('assets.view', asset_id=ea.asset.id) }}">{{ ea.asset.ref }}</a> · {{ ea.asset.name }}
             <span class="text-muted">{% if ea.returned_at %}returned {{ ea.returned_at|d }}{% else %}booked {{ ea.booked_at|d }}{% endif %}</span></span>
           {% if not ea.returned_at and can('events.edit') %}<form method="post" action="{{ url_for('events.return_equipment', booking_id=ea.id) }}">{{ csrf() }}<button class="btn btn-sm btn-outline-success">Returned</button></form>{% endif %}
         </li>
@@ -89,7 +89,7 @@
       <form method="post" action="{{ url_for('events.book_equipment', event_id=ev.id) }}" class="card-body border-top">
         {{ csrf() }}
         <select name="asset_ids" multiple size="5" class="form-select form-select-sm mb-2">
-          {% for a in available %}<option value="{{ a.id }}">{{ a.tag_number }} · {{ a.name }} ({{ a.site.name if a.site else '' }})</option>{% endfor %}
+          {% for a in available %}<option value="{{ a.id }}">{{ a.ref }} · {{ a.name }} ({{ a.site.name if a.site else '' }})</option>{% endfor %}
         </select>
         <button class="btn btn-sm btn-primary" {% if not available %}disabled{% endif %}><i class="fa-solid fa-plus"></i> Book selected</button>
         <span class="small text-muted ms-2">Hold Ctrl to choose several.</span>

@@ -72,7 +72,7 @@ def _register_template_helpers(app):
         "assigned": "info", "acknowledged": "info", "in_progress": "primary", "approved": "success",
         "attended": "success", "resolved": "success", "done": "success", "completed": "success",
         "available": "success", "returned": "secondary", "closed": "secondary", "draft": "secondary",
-        "declined": "danger", "absent": "danger", "cancelled": "dark", "blocked": "danger",
+        "declined": "danger", "absent": "danger", "ended": "secondary", "cancelled": "dark", "blocked": "danger",
         "on_loan": "warning", "booked": "info", "in_use": "primary", "under_repair": "warning",
         "missing": "danger", "written_off": "dark",
         "new": "success", "good": "success", "fair": "info", "poor": "warning", "damaged": "danger",

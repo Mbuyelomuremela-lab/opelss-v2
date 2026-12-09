@@ -20,7 +20,7 @@
     <tbody>
     {% for r in page.items %}
       <tr>
-        <td><a href="{{ url_for('assets.view', asset_id=r.asset.id) }}" class="fw-semibold">{{ r.asset.tag_number }}</a><div class="small text-muted">{{ r.asset.name }}</div></td>
+        <td><a href="{{ url_for('assets.view', asset_id=r.asset.id) }}" class="fw-semibold">{{ r.asset.ref }}</a><div class="small text-muted">{{ r.asset.name }}</div></td>
         <td class="small">{{ r.requested_by.full_name if r.requested_by else '—' }}<div class="text-muted">{{ r.created_at|dt }}</div></td>
         <td class="small">{{ r.start_date|d }} – {{ r.end_date|d }}{% if r.status == 'approved' and r.end_date < now().date() %}<div class="text-danger fw-semibold">Overdue</div>{% endif %}</td>
         <td class="small" style="max-width:260px">{{ r.purpose }}{% if r.destination %}<div class="text-muted">{{ r.destination }}</div>{% endif %}</td>

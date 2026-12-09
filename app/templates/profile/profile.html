@@ -20,11 +20,11 @@
       <h2 class="h6">Workplace</h2>
       {% set s = user.site %}
       {% if s %}
-      <div class="fw-semibold">{{ s.name }}{% if s.code %} <span class="badge text-bg-light">{{ s.code }}</span>{% endif %}</div>
+      <div class="fw-semibold">{{ s.name }}</div>
       <dl class="small mb-0 mt-2 workplace-details">
-        <dt>Type</dt><dd>{{ label(choices.SITE_TYPES, s.site_type) }}</dd>
+        <dt>Type</dt><dd>{{ choices.SITE_TYPES_SHORT.get(s.site_type, s.site_type) }}</dd>
         {% if s.province %}<dt>Province</dt><dd>{{ label(choices.PROVINCES, s.province) }}</dd>{% endif %}
-        {% if s.region %}<dt>Region</dt><dd>{{ s.region }}</dd>{% endif %}
+        {% if s.region %}<dt>Region</dt><dd>{{ s.region.name }}</dd>{% endif %}
         {% if s.physical_address %}<dt>Address</dt><dd>{{ s.physical_address }}</dd>{% endif %}
         {% if s.contact_number %}<dt>Phone</dt><dd>{{ s.contact_number }}</dd>{% endif %}
         {% if s.contact_email %}<dt>E-mail</dt><dd>{{ s.contact_email }}</dd>{% endif %}

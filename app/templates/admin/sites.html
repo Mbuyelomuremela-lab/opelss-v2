@@ -1,27 +1,76 @@
 {% extends "staff/layout.html" %}
-{% block title %}Sites & hubs{% endblock %}
+{% from "macros/ui.html" import csrf, empty with context %}
+{% block title %}Sites & regions{% endblock %}
+{% macro site_rows(list) %}
+  {% for s in list %}
+  <tr onclick="location.href='{{ url_for('admin.site_edit', site_id=s.id) }}'" style="cursor:pointer">
+    <td class="fw-semibold">{{ s.name }}<div class="small text-muted fw-normal">{{ s.physical_address or '' }}</div></td>
+    <td class="small text-nowrap">{{ choices.SITE_TYPES_SHORT.get(s.site_type, s.site_type) }}</td>
+    <td class="small">{{ label(choices.PROVINCES, s.province) }}</td>
+    {% if can('sites.location') %}<td class="small">{% if s.has_coordinates %}{{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }}<div class="text-muted">{{ s.radius_m }} m</div>{% else %}<span class="badge text-bg-warning">Not set</span>{% endif %}</td>{% endif %}
+    <td>{{ s.users|length }}</td>
+    <td>{{ 'Yes' if s.hosts_micro_teaching else 'No' }}</td>
+    <td>{% if s.active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+{% endmacro %}
+{% macro table(list, empty_text) %}
+<div class="table-responsive">
+  <table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>Name &amp; address</th><th>Type</th><th>Province</th>{% if can('sites.location') %}<th>GPS point</th>{% endif %}<th>Staff</th><th>Micro-teaching</th><th>Status</th></tr></thead>
+    <tbody>{{ site_rows(list) }}{% if not list %}<tr><td colspan="7" class="small text-muted">{{ empty_text }}</td></tr>{% endif %}</tbody>
+  </table>
+</div>
+{% endmacro %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div><h1 class="h3 page-title mb-0">Sites & hubs</h1><div class="small text-muted">Support hubs, labs, teacher centres, regional offices and HQ{% if can('sites.location') %}, with the GPS point used for the login check{% endif %}.</div></div>
+  <div><h1 class="h3 page-title mb-0">Sites &amp; regions</h1>
+    <div class="small text-muted">HQ, and per region: the regional office and the centres (teacher centre / e-learning lab / support hub){% if can('sites.location') %}, with the GPS point used for the login check{% endif %}.</div></div>
   {% if can('sites.manage') %}<a href="{{ url_for('admin.site_edit') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> New site</a>{% endif %}
 </div>
-<div class="card"><div class="table-responsive">
-  <table class="table table-hover mb-0 align-middle">
-    <thead><tr><th>Name</th><th>Type</th><th>Province</th>{% if can('sites.location') %}<th>GPS point</th><th>Radius</th>{% endif %}<th>Staff</th><th>Micro-teaching</th><th>Status</th></tr></thead>
-    <tbody>
-    {% for s in sites %}
-      <tr onclick="location.href='{{ url_for('admin.site_edit', site_id=s.id) }}'" style="cursor:pointer">
-        <td class="fw-semibold">{{ s.name }}{% if s.code %} <span class="text-muted small">({{ s.code }})</span>{% endif %}</td>
-        <td class="small">{{ label(choices.SITE_TYPES, s.site_type) }}</td>
-        <td class="small">{{ label(choices.PROVINCES, s.province) }}</td>
-        {% if can('sites.location') %}<td class="small">{% if s.has_coordinates %}{{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }}{% else %}<span class="badge text-bg-warning">Not set</span>{% endif %}</td>
-        <td class="small">{{ s.radius_m }} m</td>{% endif %}
-        <td>{{ s.users|length }}</td>
-        <td>{{ 'Yes' if s.hosts_micro_teaching else 'No' }}</td>
-        <td>{% if s.active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div></div>
+
+<div class="card mb-3">
+  <div class="card-header"><i class="fa-solid fa-building-columns me-1"></i> Headquarters <span class="small text-muted">· not under any region</span></div>
+  {{ table(hq, 'No headquarters site yet.') }}
+</div>
+
+{% for r in regions %}
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span><i class="fa-solid fa-map me-1"></i> {{ r.name }} region {% if not r.active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
+      <span class="small text-muted">· {{ r.sites_of('regional_office')|length }} regional office{{ 's' if r.sites_of('regional_office')|length != 1 }}, {{ r.sites_of('centre')|length }} centre{{ 's' if r.sites_of('centre')|length != 1 }}</span></span>
+    {% if can('sites.manage') %}<a href="{{ url_for('admin.site_edit', region=r.id) }}" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-plus me-1"></i> Add to {{ r.name }}</a>{% endif %}
+  </div>
+  {{ table(r.sites|sort(attribute='site_type', reverse=True), 'No regional office or centres in this region yet.') }}
+</div>
+{% endfor %}
+
+{% if unassigned %}
+<div class="card mb-3 border-warning">
+  <div class="card-header text-warning-emphasis"><i class="fa-solid fa-triangle-exclamation me-1"></i> Not in a region yet: open each one and choose its region</div>
+  {{ table(unassigned, '') }}
+</div>
+{% endif %}
+
+{% if can('sites.manage') %}
+<div class="card mt-4" id="regions">
+  <div class="card-header">Regions</div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('admin.region_save') }}" class="d-flex gap-2 mb-3" style="max-width:520px">{{ csrf() }}
+      <input name="name" class="form-control" placeholder="New region name, e.g. KwaZulu-Natal" required maxlength="100">
+      <button class="btn btn-primary text-nowrap"><i class="fa-solid fa-plus me-1"></i> Add region</button></form>
+    {% for r in regions %}
+    <div class="d-flex flex-wrap align-items-center gap-2 py-2 border-top">
+      <form method="post" action="{{ url_for('admin.region_save', region_id=r.id) }}" class="d-flex flex-wrap align-items-center gap-2 flex-fill">{{ csrf() }}
+        <input name="name" class="form-control form-control-sm" style="max-width:260px" value="{{ r.name }}" required maxlength="100">
+        <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="active" value="1" id="ra{{ r.id }}" {% if r.active %}checked{% endif %}><label class="form-check-label small" for="ra{{ r.id }}">Active</label></div>
+        <button class="btn btn-sm btn-outline-primary">Save</button>
+        <span class="small text-muted">{{ r.sites|length }} site{{ 's' if r.sites|length != 1 }}</span>
+      </form>
+      {% if not r.sites %}<form method="post" action="{{ url_for('admin.region_delete', region_id=r.id) }}" data-confirm="Delete the region {{ r.name }}?">{{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>{% endif %}
+    </div>
+    {% else %}<p class="small text-muted mb-0">No regions yet.</p>{% endfor %}
+  </div>
+</div>
+{% endif %}
 {% endblock %}

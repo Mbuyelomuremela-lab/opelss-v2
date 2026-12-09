@@ -14,7 +14,7 @@
       <dl class="row small mb-0">
         <dt class="col-sm-4">Site</dt><dd class="col-sm-8">{{ fault.site.name if fault.site else '—' }}</dd>
         <dt class="col-sm-4">Category</dt><dd class="col-sm-8">{{ label(cats, fault.category) }}</dd>
-        {% if fault.asset %}<dt class="col-sm-4">Asset</dt><dd class="col-sm-8"><a href="{{ url_for('assets.view', asset_id=fault.asset.id) }}">{{ fault.asset.tag_number }} · {{ fault.asset.name }}</a></dd>{% endif %}
+        {% if fault.asset %}<dt class="col-sm-4">Asset</dt><dd class="col-sm-8"><a href="{{ url_for('assets.view', asset_id=fault.asset.id) }}">{{ fault.asset.ref }} · {{ fault.asset.name }}</a></dd>{% endif %}
         <dt class="col-sm-4">Reported by</dt><dd class="col-sm-8">{{ fault.reported_by.full_name if fault.reported_by else '—' }} on {{ fault.reported_at|dt }}</dd>
         <dt class="col-sm-4">Assigned to</dt><dd class="col-sm-8">{{ fault.assigned_to.full_name if fault.assigned_to else '—' }}</dd>
         <dt class="col-sm-4">Last update</dt><dd class="col-sm-8">{{ fault.updated_at|dt }}</dd>

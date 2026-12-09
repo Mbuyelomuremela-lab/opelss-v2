@@ -6,9 +6,10 @@ from flask import Blueprint, Response, render_template, request, redirect, url_f
 from flask_login import login_required, current_user
 
 from app.extensions import db
-from app.models import AttendanceRecord, User, Site
+from app.models import AttendanceRecord, OffsiteRequest, User, Site
 from app.models.choices import EARLY_KNOCK_OFF
 from app.services.exporter import workbook_response
+from app.services.offsite import active_request
 from app.services.timesheet_pdf import build_timesheet_pdf
 from app.utils.helpers import parse_float, parse_uuid, parse_date, distance_m
 from app.utils.security import permission_required
@@ -22,8 +23,9 @@ def today_record(user):
 
 
 def _location_error(lat, lng):
-    """Site-based staff must also be inside their geofence to clock in or out."""
-    if not current_user.requires_geofence:
+    """Site-based staff must also be inside their geofence to clock in or out, unless an approved off-site
+    request covers today."""
+    if not current_user.requires_geofence or active_request(current_user):
         return None
     from app.routes.auth import check_geofence
     return check_geofence(current_user, lat, lng)
@@ -41,13 +43,15 @@ def clock_in():
     if record and record.clock_in:
         flash(f"You already clocked in today at {record.clock_in:%H:%M}.", "info")
     else:
+        away = active_request(current_user)
         record = record or AttendanceRecord(user_id=current_user.id, work_date=today())
         record.site_id = current_user.site_id
         record.clock_in = now()
         record.clock_in_lat, record.clock_in_lng = lat, lng
+        record.offsite_request_id = away.id if away else None
         db.session.add(record)
         db.session.commit()
-        flash(f"Clocked in at {record.clock_in:%H:%M}.", "success")
+        flash(f"Clocked in at {record.clock_in:%H:%M}" + (f" (off-site: {away.destination})." if away else "."), "success")
     return redirect(request.referrer or url_for("dashboard.index"))
 
 
@@ -68,7 +72,10 @@ def clock_out():
         return redirect(request.referrer or url_for("dashboard.index"))
     t = now()
     reason = (request.form.get("early_reason") or "").strip()
-    if t.time() < time(*EARLY_KNOCK_OFF) and len(reason) < 5:
+    away = active_request(current_user)
+    if away:
+        record.offsite_request_id = away.id
+    if t.time() < time(*EARLY_KNOCK_OFF) and len(reason) < 5 and not away:
         flash(f"You are clocking out before {EARLY_KNOCK_OFF[0]:02d}:{EARLY_KNOCK_OFF[1]:02d}. "
               "Please give a reason for leaving early.", "danger")
         return redirect(url_for("attendance.my_attendance", early=1))
@@ -134,7 +141,8 @@ def _timesheet_rows(user, year, month):
             r.clock_out.strftime("%H:%M") if r and r.clock_out else "",
             r.hours if r and r.hours is not None else "",
             (r.early_reason or "") if r else "",
-            "" if r else ("Weekend" if d.weekday() >= 5 else "No record"),
+            (f"Off-site ({r.offsite_request.reference}): {r.offsite_request.destination}" if r and r.offsite_request
+             else "" if r else ("Weekend" if d.weekday() >= 5 else "No record")),
         ])
     return rows
 
@@ -144,6 +152,8 @@ def _timesheet_rows(user, year, month):
 def timesheet(fmt):
     if fmt not in ("xlsx", "csv", "pdf"):
         abort(404)
+    if fmt != "pdf" and not current_user.can("attendance.view_all"):
+        abort(403)  # staff download their own timesheet as the PDF; Excel / CSV is for managers
     year, month = _month_from_args()
     user_id = parse_uuid(request.args.get("user"))
     if user_id and user_id != current_user.id:
@@ -187,6 +197,9 @@ def all_attendance():
     users = q.order_by(User.full_name).all()
     users = [u for u in users if u.can("attendance.clock")]
     recs = {r.user_id: r for r in AttendanceRecord.query.filter_by(work_date=day).all()}
+    offsite = {r.user_id: r for r in OffsiteRequest.query.filter(
+        OffsiteRequest.status.in_(["approved", "ended"]), OffsiteRequest.start_date <= day,
+        OffsiteRequest.end_date >= day).all()}
     sites = Site.query.order_by(Site.name).all()
     return render_template("attendance/all.html", users=users, recs=recs, day=day, sites=sites, site_id=site_id,
-                           months=_month_options())
+                           months=_month_options(), offsite=offsite)

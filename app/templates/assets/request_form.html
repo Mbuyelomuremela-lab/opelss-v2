@@ -11,7 +11,7 @@
 <form method="post" class="card p-4" style="max-width:720px">
   {{ csrf() }}
   {% if asset %}
-  <div class="alert alert-light border small">Tag {{ asset.tag_number }} · {{ asset.site.name if asset.site else '' }}. Your request goes to the staff who review asset requests.</div>
+  <div class="alert alert-light border small">Tag {{ asset.ref }} · {{ asset.site.name if asset.site else '' }}. Your request goes to the staff who review asset requests.</div>
   {% else %}
   <div class="alert alert-light border small">Only available, working assets{% if not current_user.sees_all_sites %} at your site{% endif %} are listed. Your request goes to the staff who review asset requests.</div>
   {% endif %}
@@ -20,7 +20,7 @@
     <div class="col-12"><label class="form-label">Asset *</label>
       <select name="asset_id" class="form-select" required>
         <option value="">Choose an asset</option>
-        {% for a in assets %}<option value="{{ a.id }}" {% if form.get('asset_id') == a.id|string %}selected{% endif %}>{{ a.name }} · {{ a.tag_number }}{% if current_user.sees_all_sites and a.site %} · {{ a.site.name }}{% endif %}</option>{% endfor %}
+        {% for a in assets %}<option value="{{ a.id }}" {% if form.get('asset_id') == a.id|string %}selected{% endif %}>{{ a.name }} · {{ a.ref }}{% if current_user.sees_all_sites and a.site %} · {{ a.site.name }}{% endif %}</option>{% endfor %}
       </select></div>
     {% endif %}
     <div class="col-md-6"><label class="form-label">From *</label><input type="date" name="start_date" class="form-control" value="{{ form.get('start_date', '') }}" min="{{ now().date().isoformat() }}" required></div>

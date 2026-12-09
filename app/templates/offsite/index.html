@@ -1,0 +1,50 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import badge, pagination, empty with context %}
+{% block title %}Off-site work{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div><h1 class="h3 page-title mb-0">Off-site work</h1>
+    <div class="small text-muted">Approved periods away from your site (workshops, training, events). During them, login and clock-in / clock-out are not location-checked and you can clock out at any time.</div></div>
+  {% if can('attendance.offsite_request') %}<a href="{{ url_for('offsite.create') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> New request</a>{% endif %}
+</div>
+
+{% if active and view == 'mine' %}
+<div class="alert alert-info"><i class="fa-solid fa-plane-departure me-1"></i> You are off-site today ({{ active.destination }}) until <strong>{{ active.end_date.strftime('%a %d %b') }}</strong>.</div>
+{% endif %}
+
+<ul class="nav nav-pills mb-3 gap-1">
+  {% if can('attendance.offsite_request') %}<li class="nav-item"><a class="nav-link {% if view == 'mine' %}active{% endif %}" href="{{ url_for('offsite.index', view='mine') }}">My requests</a></li>{% endif %}
+  {% if can_review %}
+  {% set n = offsite_pending_count() %}
+  <li class="nav-item"><a class="nav-link {% if view == 'review' and status == 'pending' %}active{% endif %}" href="{{ url_for('offsite.index', view='review', status='pending') }}">To approve{% if n %} <span class="badge text-bg-warning">{{ n }}</span>{% endif %}</a></li>
+  <li class="nav-item"><a class="nav-link {% if view == 'review' and status == 'current' %}active{% endif %}" href="{{ url_for('offsite.index', view='review', status='current') }}">Off-site today</a></li>
+  {% for v, t in choices.OFFSITE_STATUSES if v != 'pending' %}<li class="nav-item"><a class="nav-link {% if view == 'review' and status == v %}active{% endif %}" href="{{ url_for('offsite.index', view='review', status=v) }}">{{ t }}</a></li>{% endfor %}
+  <li class="nav-item"><a class="nav-link {% if view == 'review' and status == 'all' %}active{% endif %}" href="{{ url_for('offsite.index', view='review', status='all') }}">All</a></li>
+  {% endif %}
+</ul>
+
+{% if view == 'review' %}
+<form class="card p-2 mb-3 filter-bar"><input type="hidden" name="view" value="review"><input type="hidden" name="status" value="{{ status }}">
+  <div class="input-group"><input name="q" class="form-control" placeholder="Search name, reference or place" value="{{ args.get('q', '') }}"><button class="btn btn-outline-secondary"><i class="fa-solid fa-magnifying-glass"></i></button></div></form>
+{% endif %}
+
+<div class="card"><div class="table-responsive">
+  <table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>Reference</th>{% if view == 'review' %}<th>Staff member</th>{% endif %}<th>Period</th><th>Reason &amp; place</th><th>Status</th><th>Decided by</th></tr></thead>
+    <tbody>
+    {% for r in page.items %}
+      <tr onclick="location.href='{{ url_for('offsite.view', req_id=r.id) }}'" style="cursor:pointer">
+        <td class="fw-semibold text-nowrap"><a href="{{ url_for('offsite.view', req_id=r.id) }}">{{ r.reference }}</a>{% if r.attachment %} <i class="fa-solid fa-paperclip text-muted" title="Has an attachment"></i>{% endif %}</td>
+        {% if view == 'review' %}<td class="small">{{ r.user.full_name }}<div class="text-muted">{{ r.site.name if r.site else '' }}</div></td>{% endif %}
+        <td class="small text-nowrap">{{ r.start_date.strftime('%a %d %b') }}{% if r.end_date != r.start_date %} – {{ r.end_date.strftime('%a %d %b %Y') }}{% else %} {{ r.start_date.year }}{% endif %}
+          <div class="text-muted">{{ r.days }} day{{ 's' if r.days != 1 }}{% if r.is_current %} · <span class="text-success fw-semibold">running</span>{% endif %}</div></td>
+        <td class="small" style="max-width:280px">{{ label(choices.OFFSITE_REASONS, r.reason) }}<div class="text-muted">{{ r.destination }}</div></td>
+        <td>{% if r.status == 'pending' and r.end_date < today %}<span class="badge text-bg-secondary">Lapsed</span>{% else %}{{ badge(r.status, choices.OFFSITE_STATUSES) }}{% endif %}</td>
+        <td class="small">{% if r.reviewed_by %}{{ r.reviewed_by.full_name }}<div class="text-muted">{{ r.reviewed_at|dt }}</div>{% else %}—{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="6">{{ empty('No off-site requests here.', 'fa-plane-departure') }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{{ pagination(page, 'offsite.index') }}
+{% endblock %}

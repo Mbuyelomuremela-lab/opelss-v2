@@ -1,22 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Support Hubs{% endblock %}
 {% block content %}
-<h1 class="h3 page-title mb-1">Support Hubs & e-Learning Labs</h1>
-<p class="text-muted mb-4">Visit a hub near you for internet access, computers, registration help and micro-teaching.</p>
-{% if not by_province %}
-<div class="card p-5 text-center text-muted">No support hubs are listed yet.</div>
+<h1 class="h3 page-title mb-1">Teacher Centres, e-Learning Labs &amp; Support Hubs</h1>
+<p class="text-muted mb-4">Visit a centre near you for internet access, computers, registration help and micro-teaching.</p>
+{% if not by_region %}
+<div class="card p-5 text-center text-muted">No centres are listed yet.</div>
 {% endif %}
-{% for code, sites in by_province.items() %}
+{% for region, sites in by_region.items() %}
 <div class="card mb-3">
-  <div class="card-header">{{ provinces.get(code, 'Other') }}</div>
+  <div class="card-header">{{ region }}{{ ' region' if region != 'Other' }}</div>
   <div class="table-responsive">
     <table class="table mb-0">
       <thead><tr><th>Name</th><th>Type</th><th>Address</th><th>Contact</th></tr></thead>
       <tbody>
       {% for s in sites %}
         <tr>
-          <td class="fw-semibold">{{ s.name }}</td>
-          <td>{{ label(choices.SITE_TYPES, s.site_type) }}</td>
+          <td class="fw-semibold">{{ s.name }}<div class="small text-muted fw-normal">{{ provinces.get(s.province, '') }}</div></td>
+          <td class="small">{{ choices.SITE_TYPES_SHORT.get(s.site_type, s.site_type) }}</td>
           <td class="small">{{ s.physical_address or '—' }}</td>
           <td class="small">{{ s.contact_number or '' }}{% if s.contact_email %}<br>{{ s.contact_email }}{% endif %}</td>
         </tr>

@@ -5,7 +5,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div>
     <h1 class="h3 page-title mb-1">Micro-teaching slots</h1>
-    <p class="text-muted mb-0">Choose a date and venue (lab or regional office). One booking per student.</p>
+    <p class="text-muted mb-0">Choose a date and venue (centre or regional office). One booking per student.</p>
   </div>
   <a href="{{ url_for('student.manage_booking_start') }}" class="btn btn-outline-primary"><i class="fa-solid fa-calendar-check me-1"></i> Manage my booking</a>
 </div>
@@ -25,7 +25,9 @@
         <tr>
           <td class="fw-semibold">{{ s.date.strftime('%a %d %b %Y') }}</td>
           <td>{{ s.start_time|t }} – {{ s.end_time|t }}</td>
-          <td>{{ s.site.name }}<div class="small text-muted">{{ label(choices.PROVINCES, s.site.province) }}{% if s.notes %} · {{ s.notes }}{% endif %}</div></td>
+          <td>{{ s.site.name }}
+            {% if s.site.physical_address %}<div class="small"><i class="fa-solid fa-location-dot text-success me-1"></i>{{ s.site.physical_address }}</div>{% endif %}
+            <div class="small text-muted">{{ label(choices.PROVINCES, s.site.province) }}{% if s.notes %} · {{ s.notes }}{% endif %}</div></td>
           <td>{% if s.seats_available %}<span class="badge text-bg-success">{{ s.seats_available }} of {{ s.capacity }}</span>{% else %}<span class="badge text-bg-danger">Full</span>{% endif %}</td>
           <td class="text-end">{% if s.seats_available %}<a href="{{ url_for('student.book_slot', slot_id=s.id) }}" class="btn btn-sm btn-success">Book</a>{% endif %}</td>
         </tr>

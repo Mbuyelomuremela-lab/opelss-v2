@@ -19,9 +19,8 @@
         <div class="col-md-6"><label class="form-label">School / institution / organisation</label><input name="organisation" class="form-control" value="{{ form.get('organisation', '') }}"></div>
         <div class="col-md-6"><label class="form-label">E-mail</label><input type="email" name="email" class="form-control" value="{{ form.get('email', '') }}"></div>
         <div class="col-md-6"><label class="form-label">Cellphone</label><input name="phone" class="form-control" value="{{ form.get('phone', '') }}"></div>
-        <div class="col-md-8"><label class="form-label">Purpose of visit *</label>
+        <div class="col-12"><label class="form-label">Purpose of visit *</label>
           <select name="purpose" class="form-select" data-reveal="other:#purposeOther" required>{{ options(choices.VISIT_PURPOSES, form.get('purpose'), 'Choose') }}</select></div>
-        <div class="col-md-4"><label class="form-label">People in your group</label><input type="number" min="1" name="group_size" class="form-control" value="{{ form.get('group_size', 1) }}"></div>
         <div class="col-12" id="purposeOther"><label class="form-label">Tell us more</label><input name="purpose_detail" class="form-control" value="{{ form.get('purpose_detail', '') }}"></div>
         <div class="col-12"><div class="form-check">
           <input class="form-check-input" type="checkbox" name="consent" value="yes" id="consent" required>

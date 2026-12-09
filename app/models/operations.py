@@ -243,12 +243,74 @@ class AttendanceRecord(db.Model):
     clock_in_lng = db.Column(db.Float)
     clock_out_lat = db.Column(db.Float)
     clock_out_lng = db.Column(db.Float)
+    # set when the day was worked under an approved off-site request (no location / clock-out time check)
+    offsite_request_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("offsite_requests.id", ondelete="SET NULL"))
 
     user = db.relationship("User")
     site = db.relationship("Site")
+    offsite_request = db.relationship("OffsiteRequest")
 
     @property
     def hours(self):
         if self.clock_in and self.clock_out:
             return round((self.clock_out - self.clock_in).total_seconds() / 3600, 2)
         return None
+
+
+class OffsiteRequest(db.Model):
+    """A staff member's request to work away from their site (workshop, training, event...) for a period.
+
+    While an approved request covers the day, the user can log in and clock in / out from anywhere and
+    may clock out at any time without giving an early-leave reason. Requests are never deleted: they are
+    the record of why the checks were off."""
+    __tablename__ = "offsite_requests"
+
+    id = db.Column(db.Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    reference = db.Column(db.String(20), unique=True, nullable=False)
+    user_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    site_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("sites.id", ondelete="SET NULL"), index=True)  # home site when asked
+    start_date = db.Column(db.Date, nullable=False, index=True)
+    end_date = db.Column(db.Date, nullable=False, index=True)
+    reason = db.Column(db.String(30), nullable=False)
+    destination = db.Column(db.String(200), nullable=False)
+    details = db.Column(db.Text, nullable=False)
+    attachment = db.Column(db.String(255))
+    attachment_name = db.Column(db.String(255))
+    status = db.Column(db.String(20), default="pending", nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=now)
+
+    reviewed_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at = db.Column(db.DateTime)
+    review_note = db.Column(db.Text)
+    # cancelled by the requester, or ended early by an approver
+    closed_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
+    closed_at = db.Column(db.DateTime)
+    close_note = db.Column(db.Text)
+    original_end_date = db.Column(db.Date)  # end date before an approver ended it early
+
+    user = db.relationship("User", foreign_keys=[user_id])
+    site = db.relationship("Site")
+    reviewed_by = db.relationship("User", foreign_keys=[reviewed_by_id])
+    closed_by = db.relationship("User", foreign_keys=[closed_by_id])
+
+    @property
+    def days(self):
+        return (self.end_date - self.start_date).days + 1
+
+    def covers(self, day):
+        return self.status in ("approved", "ended") and self.start_date <= day <= self.end_date
+
+    @property
+    def is_current(self):
+        from app.utils.timeutil import today
+        return self.covers(today())
+
+    @property
+    def is_upcoming(self):
+        from app.utils.timeutil import today
+        return self.status == "approved" and self.start_date > today()
+
+    @property
+    def is_past(self):
+        from app.utils.timeutil import today
+        return self.end_date < today()

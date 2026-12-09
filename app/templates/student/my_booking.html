@@ -19,7 +19,7 @@
       <hr>
       {% if booking.slot %}
       <div class="row small">
-        <div class="col-sm-6"><div class="text-muted">Venue</div><div class="fw-semibold">{{ booking.slot.site.name }}</div><div>{{ booking.slot.site.physical_address or '' }}</div></div>
+        <div class="col-sm-6"><div class="text-muted">Venue</div><div class="fw-semibold">{{ booking.slot.site.name }}</div><div>{{ booking.slot.site.physical_address or '' }}</div>{% if booking.slot.notes %}<div class="text-muted">{{ booking.slot.notes }}</div>{% endif %}</div>
         <div class="col-sm-6"><div class="text-muted">Date & time</div><div class="fw-semibold">{{ booking.slot.date.strftime('%A %d %B %Y') }}</div><div>{{ booking.slot.start_time|t }} – {{ booking.slot.end_time|t }}</div></div>
       </div>
       {% endif %}

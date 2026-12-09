@@ -3,7 +3,7 @@
 {% block title %}{{ 'Edit asset' if asset else 'Record asset' }}{% endblock %}
 {% block content %}
 <a href="{{ url_for('assets.view', asset_id=asset.id) if asset else url_for('assets.index') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Back</a>
-<h1 class="h3 page-title mt-2 mb-3">{{ 'Edit ' ~ asset.tag_number if asset else 'Record a new asset' }}</h1>
+<h1 class="h3 page-title mt-2 mb-3">{{ 'Edit ' ~ asset.ref if asset else 'Record a new asset' }}</h1>
 <form method="post" enctype="multipart/form-data" class="card p-4">
   {{ csrf() }}
   <div class="row g-3">
@@ -18,7 +18,10 @@
         </optgroup>
       </select></div>
     <div class="col-md-8"><label class="form-label">Name / description *</label><input name="name" class="form-control" value="{{ form.get('name') or '' }}" placeholder="e.g. Dell Latitude 5420 laptop" required></div>
-    <div class="col-md-4"><label class="form-label">Tag number *</label><input name="tag_number" class="form-control" value="{{ form.get('tag_number') or '' }}" required><div class="form-text">Unique asset tag (barcode).</div></div>
+    <div class="col-md-4"><label class="form-label">UNISA tag number <span id="tagStar">*</span></label><input name="tag_number" id="tagNumber" class="form-control" value="{{ form.get('tag_number') or '' }}">
+      <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="tag_missing" value="1" id="tagMissing" {% if form.get('tag_missing') and not form.get('tag_number') %}checked{% endif %}>
+        <label class="form-check-label small" for="tagMissing">No visible tag (missing, damaged or unreadable)</label></div>
+      <div class="form-text" id="tagHelp">Unique asset tag (barcode).</div></div>
     <div class="col-md-4"><label class="form-label">Serial number</label><input name="serial_number" class="form-control" value="{{ form.get('serial_number') or '' }}"><div class="form-text">Required for equipment. Use N/A if none.</div></div>
     <div class="col-md-4"><label class="form-label">Date loaded</label><input class="form-control" value="{{ asset.created_at|d if asset else 'Today (set automatically)' }}" disabled></div>
     <div class="col-md-4"><label class="form-label">Brand</label><input name="brand" class="form-control" value="{{ form.get('brand') or '' }}"></div>
@@ -35,4 +38,22 @@
   <div class="mt-4 d-flex gap-2"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
     <a href="{{ url_for('assets.index') }}" class="btn btn-light">Cancel</a></div>
 </form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const box = document.getElementById('tagMissing'), input = document.getElementById('tagNumber'),
+        star = document.getElementById('tagStar'), help = document.getElementById('tagHelp');
+  function sync() {
+    const missing = box.checked;
+    input.disabled = missing;
+    if (missing) input.value = '';
+    star.style.display = missing ? 'none' : '';
+    help.textContent = missing
+      ? 'The item gets a temporary NO-TAG reference. A photo and the room / area are required so it can be found and re-tagged; type the tag number here once it has one.'
+      : 'Unique asset tag (barcode).';
+  }
+  box.addEventListener('change', sync); sync();
+})();
+</script>
 {% endblock %}

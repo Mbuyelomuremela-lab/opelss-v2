@@ -2,7 +2,7 @@
 {% from "macros/ui.html" import csrf, options with context %}
 {% block title %}{{ site.name if site else 'New site' }}{% endblock %}
 {% block content %}
-<a href="{{ url_for('admin.sites') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Sites</a>
+<a href="{{ url_for('admin.sites') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Sites &amp; regions</a>
 <h1 class="h3 page-title mt-2 mb-3">{{ site.name if site else 'New site' }}</h1>
 <form method="post" class="card p-4" style="max-width:920px">
   {{ csrf() }}
@@ -11,17 +11,25 @@
     <fieldset class="col-12" {% if not can_details %}disabled{% endif %}>
     <div class="row g-3">
     <div class="col-md-6"><label class="form-label">Name *</label><input name="name" class="form-control" value="{{ form.get('name') or '' }}" required></div>
-    <div class="col-md-2"><label class="form-label">Code</label><input name="code" class="form-control text-uppercase" value="{{ form.get('code') or '' }}"></div>
-    <div class="col-md-4"><label class="form-label">Type *</label><select name="site_type" class="form-select">{{ options(types, form.get('site_type')) }}</select></div>
-    <div class="col-md-4"><label class="form-label">Province</label><select name="province" class="form-select">{{ options(provinces, form.get('province'), '—') }}</select></div>
-    <div class="col-md-8"><label class="form-label">Region</label><input name="region" class="form-control" value="{{ form.get('region') or '' }}"></div>
-    <div class="col-12"><label class="form-label">Physical address</label><input name="physical_address" class="form-control" value="{{ form.get('physical_address') or '' }}"></div>
+    <div class="col-md-6"><label class="form-label">Type *</label><select name="site_type" id="siteType" class="form-select">{{ options(types, form.get('site_type')) }}</select>
+      <div class="form-text">A teacher centre, e-learning lab and support hub are the same kind of place.</div></div>
+    <div class="col-md-6" id="regionField"><label class="form-label">Region *</label>
+      <select name="region_id" class="form-select">
+        <option value="">Choose the region</option>
+        {% for r in regions %}<option value="{{ r.id }}" {% if form.get('region_id')|string == r.id|string %}selected{% endif %}>{{ r.name }}{% if not r.active %} (inactive){% endif %}</option>{% endfor %}
+      </select>
+      {% if not regions %}<div class="form-text text-danger">No regions yet: add one on the <a href="{{ url_for('admin.sites') }}#regions">Sites &amp; regions</a> page first.</div>
+      {% else %}<div class="form-text">Regional offices and centres fall under a region.</div>{% endif %}</div>
+    <div class="col-md-6" id="hqNote"><label class="form-label">Region</label><div class="form-control-plaintext small text-muted">Headquarters is not under any region.</div></div>
+    <div class="col-md-6"><label class="form-label">Province</label><select name="province" class="form-select">{{ options(provinces, form.get('province'), '—') }}</select></div>
+    <div class="col-12"><label class="form-label">Physical address <span id="addrStar">*</span></label><input name="physical_address" class="form-control" value="{{ form.get('physical_address') or '' }}" placeholder="Street, suburb, town, postal code">
+      <div class="form-text">Students see this address on every micro-teaching slot held here.</div></div>
     <div class="col-md-6"><label class="form-label">Contact number</label><input name="contact_number" class="form-control" value="{{ form.get('contact_number') or '' }}"></div>
     <div class="col-md-6"><label class="form-label">Contact e-mail</label><input type="email" name="contact_email" class="form-control" value="{{ form.get('contact_email') or '' }}"></div>
     </div></fieldset>
     {% if can_location %}
     <div class="col-12"><hr><h2 class="h6">Login location (geofence)</h2>
-      <p class="small text-muted mb-0">Site-based staff can only log in and clock in within this radius of the point. Tip: stand inside the building and use "Use my current location".</p></div>
+      <p class="small text-muted mb-0">Site-based staff can only log in and clock in within this radius of the point (unless they have an approved off-site period). Tip: stand inside the building and use "Use my current location".</p></div>
     <div class="col-md-4"><label class="form-label">Latitude</label><input name="latitude" class="form-control" value="{{ form.get('latitude') if form.get('latitude') is not none else '' }}" placeholder="-25.7479"></div>
     <div class="col-md-4"><label class="form-label">Longitude</label><input name="longitude" class="form-control" value="{{ form.get('longitude') if form.get('longitude') is not none else '' }}" placeholder="28.2293"></div>
     <div class="col-md-4"><label class="form-label">Radius (m)</label><input type="number" min="20" max="5000" name="radius_m" class="form-control" value="{{ form.get('radius_m') or 200 }}"></div>
@@ -35,4 +43,19 @@
   </div>
   <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save site</button></div>
 </form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const type = document.getElementById('siteType'), region = document.getElementById('regionField'),
+        hq = document.getElementById('hqNote'), mt = document.getElementById('mt'), star = document.getElementById('addrStar');
+  function sync() {
+    const isHq = type.value === 'hq';
+    region.style.display = isHq ? 'none' : '';
+    hq.style.display = isHq ? '' : 'none';
+    star.style.display = mt.checked ? '' : 'none';
+  }
+  type.addEventListener('change', sync); mt.addEventListener('change', sync); sync();
+})();
+</script>
 {% endblock %}

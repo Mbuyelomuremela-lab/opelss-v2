@@ -20,6 +20,7 @@
     <div class="col-6 col-lg-2"><select name="status" class="form-select">{{ options(choices.ASSET_STATUSES, args.get('status'), 'Any status') }}</select></div>
     {% if current_user.sees_all_sites %}<div class="col-lg-3"><select name="site" class="form-select">{{ site_options(sites, args.get('site')) }}</select></div>{% endif %}
     <div class="col-6 col-lg-2"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="unverified" value="1" id="unv" {% if args.get('unverified') %}checked{% endif %}><label class="form-check-label small" for="unv">Not verified</label></div></div>
+    <div class="col-6 col-lg-2"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="no_tag" value="1" id="notag" {% if args.get('no_tag') %}checked{% endif %}><label class="form-check-label small" for="notag">No visible tag</label></div></div>
     <div class="col-6 col-lg-1"><button class="btn btn-primary w-100"><i class="fa-solid fa-filter"></i></button></div>
     <div class="col-6 col-lg-1"><a href="{{ url_for('assets.index') }}" class="btn btn-light w-100">Clear</a></div>
   </div>
@@ -32,7 +33,7 @@
       {% for a in page.items %}
         <tr onclick="location.href='{{ url_for('assets.view', asset_id=a.id) }}'" style="cursor:pointer">
           <td>{% if a.photo %}<img src="{{ url_for('main.uploaded_file', filename=a.photo) }}" class="thumb" alt="">{% else %}<span class="thumb d-inline-flex align-items-center justify-content-center bg-light text-muted"><i class="fa-solid fa-image"></i></span>{% endif %}</td>
-          <td><div class="fw-semibold">{{ a.tag_number }}</div><div class="small text-muted">{{ a.serial_number or '—' }}</div></td>
+          <td><div class="fw-semibold">{{ a.ref }}</div>{% if a.tag_missing %}<span class="badge text-bg-warning">No visible tag</span>{% endif %}<div class="small text-muted">{{ a.serial_number or '—' }}</div></td>
           <td><div>{{ a.name }}</div><div class="small text-muted">{{ a.brand or '' }} {{ a.model or '' }}{% if a.location %} · {{ a.location }}{% endif %}</div></td>
           <td class="small">{{ label(cats, a.category) }}</td>
           {% if current_user.sees_all_sites %}<td class="small">{{ a.site.name if a.site else '—' }}</td>{% endif %}

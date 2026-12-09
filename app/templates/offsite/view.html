@@ -1,0 +1,66 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, badge with context %}
+{% block title %}{{ req.reference }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('offsite.index', view='mine' if own else 'review') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Off-site work</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+  <h1 class="h3 page-title mb-0">Off-site request {{ req.reference }}</h1>
+  <div>{% if req.status == 'pending' and req.end_date < today %}<span class="badge text-bg-secondary fs-6">Lapsed (not decided in time)</span>{% else %}<span class="fs-6">{{ badge(req.status, choices.OFFSITE_STATUSES) }}</span>{% endif %}
+    {% if req.is_current %}<span class="badge text-bg-success fs-6"><i class="fa-solid fa-plane-departure me-1"></i>Running today</span>{% endif %}</div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-4 h-100">
+      <dl class="row mb-0">
+        <dt class="col-sm-4">Staff member</dt><dd class="col-sm-8">{{ req.user.full_name }}<div class="small text-muted">{{ req.user.role_name }}{% if req.site %} · {{ req.site.name }}{% endif %}</div></dd>
+        <dt class="col-sm-4">Period</dt><dd class="col-sm-8">{{ req.start_date.strftime('%A %d %B %Y') }}{% if req.end_date != req.start_date %} – {{ req.end_date.strftime('%A %d %B %Y') }}{% endif %}
+          <div class="small text-muted">{{ req.days }} day{{ 's' if req.days != 1 }}{% if req.original_end_date %} · originally until {{ req.original_end_date.strftime('%d %B %Y') }}{% endif %}</div></dd>
+        <dt class="col-sm-4">Reason</dt><dd class="col-sm-8">{{ label(choices.OFFSITE_REASONS, req.reason) }}</dd>
+        <dt class="col-sm-4">Where</dt><dd class="col-sm-8">{{ req.destination }}</dd>
+        <dt class="col-sm-4">Details</dt><dd class="col-sm-8" style="white-space:pre-line">{{ req.details }}</dd>
+        <dt class="col-sm-4">Attachment</dt><dd class="col-sm-8">{% if req.attachment %}<a href="{{ url_for('offsite.attachment', req_id=req.id) }}"><i class="fa-solid fa-paperclip me-1"></i>{{ req.attachment_name or 'Open attachment' }}</a>{% else %}<span class="text-muted">None</span>{% endif %}</dd>
+        <dt class="col-sm-4">Requested</dt><dd class="col-sm-8">{{ req.created_at|dt }}</dd>
+      </dl>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card p-4 mb-3">
+      <h2 class="h6">Record</h2>
+      <ul class="timeline mb-0 small">
+        <li><div class="text-muted">{{ req.created_at|dt }}</div><strong>Requested</strong> by {{ req.user.full_name }}</li>
+        {% if req.reviewed_at %}<li><div class="text-muted">{{ req.reviewed_at|dt }}</div><strong>{{ 'Declined' if req.status == 'declined' else 'Approved' }}</strong> by {{ req.reviewed_by.full_name if req.reviewed_by else '—' }}
+          {% if req.review_note %}<div class="fst-italic">“{{ req.review_note }}”</div>{% endif %}</li>{% endif %}
+        {% if req.closed_at %}<li><div class="text-muted">{{ req.closed_at|dt }}</div><strong>{{ 'Ended early' if req.status == 'ended' else 'Cancelled' }}</strong> by {{ req.closed_by.full_name if req.closed_by else '—' }}
+          {% if req.close_note %}<div class="fst-italic">“{{ req.close_note }}”</div>{% endif %}</li>{% endif %}
+      </ul>
+    </div>
+
+    {% if can_review and req.status == 'pending' and req.end_date >= today %}
+    <div class="card p-4 mb-3 border-warning">
+      <h2 class="h6">Decision</h2>
+      <p class="small text-muted">Approving turns off the location check and the clock-out time check for {{ req.user.full_name.split(' ')[0] }} from {{ req.start_date.strftime('%d %b') }} to {{ req.end_date.strftime('%d %b') }}.</p>
+      <form method="post" action="{{ url_for('offsite.decide', req_id=req.id) }}">{{ csrf() }}
+        <textarea name="note" rows="2" class="form-control mb-2" placeholder="Note (required when declining)"></textarea>
+        <div class="d-flex gap-2"><button name="decision" value="approve" class="btn btn-success flex-fill"><i class="fa-solid fa-check me-1"></i> Approve</button>
+          <button name="decision" value="decline" class="btn btn-outline-danger flex-fill"><i class="fa-solid fa-xmark me-1"></i> Decline</button></div>
+      </form>
+    </div>
+    {% elif own and req.status == 'pending' %}
+    <div class="alert alert-light border small">Waiting for an approver. Approvers can't approve their own requests, so someone else will decide this one.</div>
+    {% endif %}
+
+    {% if (own and req.status == 'pending') or (req.status == 'approved' and req.start_date > today and (own or can_review)) %}
+    <form method="post" action="{{ url_for('offsite.cancel', req_id=req.id) }}" class="card p-3 mb-3" data-confirm="Cancel this off-site request?">{{ csrf() }}
+      <input name="note" class="form-control form-control-sm mb-2" placeholder="Reason (optional)">
+      <button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-ban me-1"></i> Cancel request</button></form>
+    {% endif %}
+    {% if req.status == 'approved' and req.start_date <= today < req.end_date and (own or can_review) %}
+    <form method="post" action="{{ url_for('offsite.end', req_id=req.id) }}" class="card p-3" data-confirm="End this off-site period? Today stays covered; normal checks apply from tomorrow.">{{ csrf() }}
+      <p class="small text-muted mb-2">{{ 'Back earlier than planned?' if own else 'Plans changed?' }} End the period early. Today stays covered; from tomorrow the normal checks apply.</p>
+      <input name="note" class="form-control form-control-sm mb-2" placeholder="Reason (optional)">
+      <button class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-flag-checkered me-1"></i> End early</button></form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

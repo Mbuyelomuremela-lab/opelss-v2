@@ -24,6 +24,8 @@
         <div><div class="opacity-75">In</div><div class="fs-5 fw-semibold">{{ rec.clock_in|t if rec else '—' }}</div></div>
         <div><div class="opacity-75">Out</div><div class="fs-5 fw-semibold">{{ rec.clock_out|t if rec else '—' }}</div></div>
       </div>
+      {% set away = offsite_today() %}
+      {% if away %}<div class="small mb-3"><i class="fa-solid fa-plane-departure me-1"></i> Off-site until {{ away.end_date.strftime('%a %d %b') }}: no location or clock-out time check.</div>{% endif %}
       {% if not rec or not rec.clock_in %}
       <form method="post" action="{{ url_for('attendance.clock_in') }}" data-geo>{{ csrf() }}<input type="hidden" name="lat"><input type="hidden" name="lng">
         <button class="btn btn-warning w-100"><i class="fa-solid fa-play me-1"></i> Clock in</button><div data-geo-status></div></form>
@@ -52,9 +54,8 @@
   <div class="col-sm-6 col-lg-2">{{ stat(d.enquiries_unassigned, 'Enquiries to assign', 'fa-headset', 'icon-blue', url_for('enquiries.index', status='open')) }}</div>
   <div class="col-sm-6 col-lg-2">{{ stat(d.enquiries_mine, 'Enquiries assigned to me', 'fa-user-tag', 'icon-green', url_for('enquiries.index', mine=1)) }}</div>
   {% endif %}
-  {% if 'bookings_to_mark' in d %}
-  <div class="col-sm-6 col-lg-2">{{ stat(d.bookings_to_mark, 'Bookings to mark', 'fa-user-check', 'icon-green', url_for('bookings.bookings', status='awaiting')) }}</div>
-  <div class="col-sm-6 col-lg-2">{{ stat(d.seats_available, 'Open seats (14 days)', 'fa-chair', 'icon-blue', url_for('bookings.slots')) }}</div>
+  {% if d.offsite_pending %}
+  <div class="col-sm-6 col-lg-2">{{ stat(d.offsite_pending, 'Off-site requests to approve', 'fa-plane-departure', 'icon-orange', url_for('offsite.index', view='review')) }}</div>
   {% endif %}
   {% if 'events_awaiting' in d %}
   <div class="col-sm-6 col-lg-2">{{ stat(d.events_awaiting, 'Plans awaiting approval', 'fa-stamp', 'icon-orange', url_for('events.index', status='submitted', when='all')) }}</div>
@@ -76,6 +77,7 @@
         {% endfor %}
         {% if not d.assets_total %}{{ empty('No assets recorded yet.') }}{% endif %}
         {% if d.assets_unverified %}<div class="small text-muted mt-3"><i class="fa-solid fa-circle-info"></i> {{ d.assets_unverified }} asset{{ 's' if d.assets_unverified != 1 }} not verified yet.</div>{% endif %}
+        {% if d.assets_no_tag %}<div class="small mt-1"><a href="{{ url_for('assets.index', no_tag=1) }}" class="text-warning-emphasis"><i class="fa-solid fa-tag"></i> {{ d.assets_no_tag }} asset{{ 's' if d.assets_no_tag != 1 }} without a visible tag</a></div>{% endif %}
       </div>
     </div>
   </div>
@@ -101,17 +103,12 @@
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between"><span>Micro-teaching</span><a href="{{ url_for('bookings.bookings') }}" class="small">Bookings</a></div>
       <div class="card-body">
-        <div class="row text-center g-2 mb-3">
+        <div class="row text-center g-2">
           {% for value, text in choices.BOOKING_STATUSES if value != 'cancelled' %}
           <div class="col-4"><a href="{{ url_for('bookings.bookings', status=value) }}" class="d-block p-2 rounded-3 bg-light text-reset">
             <div class="fs-4 fw-bold text-primary">{{ d.bookings_by_status.get(value, 0) }}</div><div class="small text-muted">{{ text.split(' ')[0] }}</div></a></div>
           {% endfor %}
         </div>
-        <div class="small fw-semibold text-muted mb-1">Next slots</div>
-        {% for s in d.slots_upcoming %}
-        <a href="{{ url_for('bookings.slot_view', slot_id=s.id) }}" class="d-flex justify-content-between small py-1 border-bottom text-reset">
-          <span>{{ s.date.strftime('%a %d %b') }} {{ s.start_time|t }} · {{ s.site.name }}</span><span class="{{ 'text-danger' if not s.seats_available else 'text-success' }}">{{ s.seats_available }}/{{ s.capacity }} free</span></a>
-        {% else %}<div class="small text-muted">No slots in the next 14 days.</div>{% endfor %}
       </div>
     </div>
   </div>
@@ -179,7 +176,7 @@
       <div class="card-header d-flex justify-content-between"><span>My asset requests</span><span class="small"><a href="{{ url_for('assets.request_new') }}">Request</a> · <a href="{{ url_for('assets.requests_list', mine=1) }}">View</a></span></div>
       <ul class="list-group list-group-flush">
         {% for r in d.my_requests %}
-        <li class="list-group-item d-flex justify-content-between small"><span>{{ r.asset.name }} ({{ r.asset.tag_number }})<br><span class="text-muted">{{ r.start_date|d }} – {{ r.end_date|d }}</span></span>{{ badge(r.status, choices.ASSET_REQUEST_STATUSES) }}</li>
+        <li class="list-group-item d-flex justify-content-between small"><span>{{ r.asset.name }} ({{ r.asset.ref }})<br><span class="text-muted">{{ r.start_date|d }} – {{ r.end_date|d }}</span></span>{{ badge(r.status, choices.ASSET_REQUEST_STATUSES) }}</li>
         {% else %}<li class="list-group-item">{{ empty('No requests yet.', 'fa-hand-holding') }}</li>{% endfor %}
       </ul>
     </div>

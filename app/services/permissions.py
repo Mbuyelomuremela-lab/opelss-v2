@@ -67,6 +67,8 @@ PERMISSIONS = {
         ("attendance.clock", "Clock in and clock out"),
         ("attendance.timesheet", "Download own monthly timesheet"),
         ("attendance.view_all", "View everyone's attendance and timesheets"),
+        ("attendance.offsite_request", "Ask to work off-site for a period (workshop, training, event): login, clock-in and clock-out are then not location- or time-checked"),
+        ("attendance.offsite_approve", "Approve, decline or end other staff's off-site work periods"),
     ],
     "reports": [
         ("reports.export", "Export data to Excel / CSV"),
@@ -78,7 +80,7 @@ PERMISSIONS = {
         ("users.deactivate", "Activate and deactivate staff accounts"),
     ],
     "sites": [
-        ("sites.manage", "Add and edit support hubs, labs and regional offices (name, type, address, contacts)"),
+        ("sites.manage", "Add and edit regions, centres (labs / support hubs), regional offices and HQ (name, type, region, address, contacts)"),
         ("sites.location", "View, add and edit site GPS coordinates and the location-check radius"),
     ],
     "profile": [
@@ -105,7 +107,7 @@ _HUB_BASE = [
     "bookings.view", "bookings.mark",
     "enquiries.view", "enquiries.create", "enquiries.edit", "enquiries.delete",
     "events.view", "tasks.view",
-    "attendance.clock", "attendance.timesheet",
+    "attendance.clock", "attendance.timesheet", "attendance.offsite_request",
 ]
 _HQ_BASE = _HUB_BASE + [
     "scope.all_sites", "assets.delete", "assets.verify",
@@ -114,8 +116,8 @@ _HQ_BASE = _HUB_BASE + [
 
 DEFAULT_ROLES = [
     {
-        "slug": "intern_hub", "name": "Intern (Support Hub / Lab / Centre)", "is_hq": False, "requires_geofence": True,
-        "description": "Works at an assigned support hub, e-learning lab, teacher centre or regional office.",
+        "slug": "intern_hub", "name": "Intern (Centre / Lab / Support Hub)", "is_hq": False, "requires_geofence": True,
+        "description": "Works at an assigned teacher centre / e-learning lab / support hub, or a regional office.",
         "permissions": _HUB_BASE,
     },
     {
@@ -127,7 +129,7 @@ DEFAULT_ROLES = [
         "slug": "line_manager", "name": "Line Manager", "is_hq": True, "requires_geofence": False,
         "description": "Manages interns, reviews requests and attendance.",
         "permissions": _HQ_BASE + [
-            "enquiries.manage", "asset_requests.review", "attendance.view_all", "users.view",
+            "enquiries.manage", "asset_requests.review", "attendance.view_all", "attendance.offsite_approve", "users.view",
             "bookings.manage_slots", "bookings.override", "bookings.settings", "tasks.assign", "events.approve",
         ],
     },
@@ -161,6 +163,8 @@ DEFAULT_ROLES = [
 INHERIT_ON_CREATE = {
     "sites.location": "sites.manage",
     "bookings.settings": "bookings.override",
+    "attendance.offsite_request": "attendance.clock",
+    "attendance.offsite_approve": "attendance.view_all",
 }
 
 
@@ -227,8 +231,7 @@ def seed_roles(reset=False):
 def ensure_hq_site():
     site = Site.query.filter_by(site_type="hq").first()
     if site is None:
-        site = Site(name="OAU Headquarters", code="HQ", site_type="hq", province="GP",
-                    region="Head Office", hosts_micro_teaching=False)
+        site = Site(name="OAU Headquarters", site_type="hq", province="GP", hosts_micro_teaching=False)
         db.session.add(site)
         db.session.flush()
     return site

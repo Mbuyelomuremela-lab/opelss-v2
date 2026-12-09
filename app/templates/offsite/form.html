@@ -1,0 +1,25 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf, options with context %}
+{% block title %}Request off-site work{% endblock %}
+{% block content %}
+<a href="{{ url_for('offsite.index') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Off-site work</a>
+<h1 class="h3 page-title mt-2 mb-1">Request to work off-site</h1>
+<p class="text-muted small mb-3" style="max-width:760px">For workshops, training, events and other work away from {{ current_user.site.name if current_user.site else 'your site' }}.
+  Once an approver says yes, you can log in and clock in / out from where you are during these days, and clock out at any time.
+  After the last day, the normal location and clock-out time checks apply again.</p>
+<form method="post" enctype="multipart/form-data" class="card p-4" style="max-width:760px">
+  {{ csrf() }}
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">First day *</label><input type="date" name="start_date" class="form-control" min="{{ now().date().isoformat() }}" value="{{ form.get('start_date', '') }}" required></div>
+    <div class="col-md-6"><label class="form-label">Last day *</label><input type="date" name="end_date" class="form-control" min="{{ now().date().isoformat() }}" value="{{ form.get('end_date', '') }}" required>
+      <div class="form-text">Up to {{ max_days }} days per request.</div></div>
+    <div class="col-md-5"><label class="form-label">What is it for? *</label><select name="reason" class="form-select" required>{{ options(reasons, form.get('reason'), 'Choose') }}</select></div>
+    <div class="col-md-7"><label class="form-label">Where will you be? *</label><input name="destination" class="form-control" maxlength="200" value="{{ form.get('destination', '') }}" placeholder="e.g. UNISA Durban campus, Room 2" required></div>
+    <div class="col-12"><label class="form-label">Details *</label><textarea name="details" rows="4" class="form-control" minlength="10" required placeholder="What the workshop / training / event is, who invited you, and anything the approver should know.">{{ form.get('details', '') }}</textarea></div>
+    <div class="col-12"><label class="form-label">Invitation, programme or other proof (optional)</label><input type="file" name="attachment" class="form-control" accept="image/*,.pdf,.doc,.docx">
+      <div class="form-text">An image, PDF or Word document. Only you and the approvers can open it.</div></div>
+  </div>
+  <div class="mt-4 d-flex gap-2"><button class="btn btn-primary"><i class="fa-solid fa-paper-plane me-1"></i> Send for approval</button>
+    <a href="{{ url_for('offsite.index') }}" class="btn btn-light">Cancel</a></div>
+</form>
+{% endblock %}

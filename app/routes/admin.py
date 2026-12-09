@@ -8,7 +8,7 @@ from flask_login import current_user
 from sqlalchemy import or_
 
 from app.extensions import db
-from app.models import User, Role, Permission, Site, AuditLog, AttendanceRecord
+from app.models import User, Role, Permission, Region, Site, AuditLog, AttendanceRecord
 from app.models.choices import SITE_TYPES, PROVINCES, values
 from app.services.permissions import PERMISSIONS, grantable_codes, DELEGATION_CODES
 from app.utils.helpers import paginate, clean, parse_uuid, parse_float, parse_int
@@ -263,16 +263,57 @@ def role_delete(role_id):
     return redirect(url_for("admin.roles"))
 
 
-# ------------------------------------------------------------------ sites
+# ------------------------------------------------------------------ sites and regions
 @admin_bp.route("/sites")
 @permission_required("sites.manage", "sites.location", any_of=True)
 def sites():
-    sites = Site.query.order_by(Site.province, Site.name).all()
-    return render_template("admin/sites.html", sites=sites)
+    """HQ first, then each region with its regional office(s) and centres."""
+    all_sites = Site.query.order_by(Site.name).all()
+    regions = Region.query.order_by(Region.name).all()
+    hq = [s for s in all_sites if s.site_type == "hq"]
+    unassigned = [s for s in all_sites if s.site_type != "hq" and s.region_id is None]
+    return render_template("admin/sites.html", hq=hq, regions=regions, unassigned=unassigned, total=len(all_sites))
+
+
+@admin_bp.route("/regions/new", methods=["POST"])
+@admin_bp.route("/regions/<int:region_id>", methods=["POST"])
+@permission_required("sites.manage")
+def region_save(region_id=None):
+    region = db.get_or_404(Region, region_id) if region_id else Region()
+    name = clean(request.form.get("name"), 100)
+    if not name:
+        flash("Enter the region's name.", "danger")
+    elif Region.query.filter(db.func.lower(Region.name) == name.lower(), Region.id != region.id).first():
+        flash("A region with that name already exists.", "danger")
+    else:
+        old = region.name
+        region.name = name
+        if region_id:
+            region.active = bool(request.form.get("active"))
+        else:
+            db.session.add(region)
+        audit("region.saved", name, f"renamed from {old}" if old and old != name else None)
+        db.session.commit()
+        flash(f"Region '{name}' saved.", "success")
+    return redirect(url_for("admin.sites"))
+
+
+@admin_bp.route("/regions/<int:region_id>/delete", methods=["POST"])
+@permission_required("sites.manage")
+def region_delete(region_id):
+    region = db.get_or_404(Region, region_id)
+    if region.sites:
+        flash("Move this region's offices and centres to another region first, or mark the region inactive.", "danger")
+        return redirect(url_for("admin.sites"))
+    audit("region.deleted", region.name)
+    db.session.delete(region)
+    db.session.commit()
+    flash("Region deleted.", "info")
+    return redirect(url_for("admin.sites"))
 
 
 def _apply_site(site, form, details=True, location=True):
-    """details: name, type, address, contacts (sites.manage). location: GPS point and radius (sites.location).
+    """details: name, type, region, address, contacts (sites.manage). location: GPS point and radius (sites.location).
     Fields the user may not change are left exactly as they are, whatever the form posts."""
     errors = []
     if details:
@@ -281,11 +322,21 @@ def _apply_site(site, form, details=True, location=True):
             errors.append("Enter the site name.")
         elif Site.query.filter(Site.name == name, Site.id != site.id).first():
             errors.append("Another site already has that name.")
-        code = clean(form.get("code"), 20)
-        if code and Site.query.filter(Site.code == code.upper(), Site.id != site.id).first():
-            errors.append("Another site already uses that code.")
-        if form.get("site_type") not in values(SITE_TYPES):
+        site_type = form.get("site_type")
+        region = None
+        if site_type not in values(SITE_TYPES):
             errors.append("Choose a site type.")
+        elif site_type == "hq":
+            other_hq = Site.query.filter(Site.site_type == "hq", Site.id != site.id).first()
+            if other_hq:
+                errors.append(f"There is already a headquarters ({other_hq.name}). HQ is not under a region.")
+        else:
+            region = db.session.get(Region, parse_int(form.get("region_id"))) if form.get("region_id") else None
+            if region is None:
+                errors.append("Choose the region this " + ("regional office" if site_type == "regional_office" else "centre")
+                              + " falls under.")
+        if form.get("hosts_micro_teaching") and not clean(form.get("physical_address")):
+            errors.append("Enter the physical address: students see it on the micro-teaching slots held here.")
     if location:
         lat, lng = parse_float(form.get("latitude")), parse_float(form.get("longitude"))
         if (lat is None) != (lng is None):
@@ -298,10 +349,10 @@ def _apply_site(site, form, details=True, location=True):
     if errors:
         return errors
     if details:
-        site.name, site.code = name, code.upper() if code else None
-        site.site_type = form["site_type"]
+        site.name = name
+        site.site_type = site_type
+        site.region = region  # None for HQ
         site.province = form.get("province") or None
-        site.region = clean(form.get("region"), 100)
         site.physical_address = clean(form.get("physical_address"), 255)
         site.contact_number = clean(form.get("contact_number"), 20)
         site.contact_email = clean(form.get("contact_email"), 150)
@@ -314,7 +365,7 @@ def _apply_site(site, form, details=True, location=True):
     return []
 
 
-SITE_DETAIL_FIELDS = ("name", "code", "site_type", "province", "region", "physical_address",
+SITE_DETAIL_FIELDS = ("name", "site_type", "province", "region_id", "physical_address",
                       "contact_number", "contact_email", "hosts_micro_teaching", "active")
 SITE_LOCATION_FIELDS = ("latitude", "longitude", "radius_m")
 
@@ -327,7 +378,9 @@ def site_edit(site_id=None):
     if site_id is None and not can_details:
         abort(403)  # adding a site needs sites.manage
     site = db.get_or_404(Site, site_id) if site_id else Site()
-    ctx = dict(provinces=PROVINCES, types=SITE_TYPES, can_details=can_details, can_location=can_location)
+    ctx = dict(provinces=PROVINCES, types=SITE_TYPES, can_details=can_details, can_location=can_location,
+               regions=Region.query.filter((Region.active.is_(True)) | (Region.id == site.region_id))
+               .order_by(Region.name).all())
     if request.method == "POST":
         before = (site.latitude, site.longitude, site.radius_m)
         errors = _apply_site(site, request.form, details=can_details, location=can_location)
@@ -351,7 +404,8 @@ def site_edit(site_id=None):
         fields = SITE_DETAIL_FIELDS + (SITE_LOCATION_FIELDS if can_location else ())
         form = {c: getattr(site, c) for c in fields}
     else:
-        form = {"site_type": "lab", "radius_m": 200, "hosts_micro_teaching": True, "active": True}
+        form = {"site_type": "centre", "radius_m": 200, "hosts_micro_teaching": True, "active": True,
+                "region_id": request.args.get("region", "")}
     return render_template("admin/site_form.html", site=site if site_id else None, form=form, **ctx)
 
 # ------------------------------------------------------------------ audit

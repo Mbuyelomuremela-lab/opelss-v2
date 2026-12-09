@@ -14,7 +14,7 @@ from app.utils.timeutil import now, today
 
 assets_bp = Blueprint("assets", __name__, url_prefix="/staff/assets")
 
-TRACKED_FIELDS = ["name", "tag_number", "serial_number", "category", "brand", "model", "location",
+TRACKED_FIELDS = ["name", "tag_number", "tag_missing", "serial_number", "category", "brand", "model", "location",
                   "condition", "status", "notes", "site_id"]
 
 
@@ -54,8 +54,10 @@ def index():
         q = q.filter(Asset.site_id == site_id)
     if args.get("unverified"):
         q = q.filter(Asset.verified_at.is_(None))
+    if args.get("no_tag"):
+        q = q.filter(Asset.tag_missing.is_(True))
     sort = args.get("sort", "updated")
-    order = {"tag": Asset.tag_number, "name": Asset.name, "updated": Asset.updated_at.desc()}.get(sort, Asset.updated_at.desc())
+    order = {"tag": Asset.tag_number.nulls_last(), "name": Asset.name, "updated": Asset.updated_at.desc()}.get(sort, Asset.updated_at.desc())
     page = paginate(q.order_by(order), page=request.args.get("page", 1, type=int), per_page=25)
     return render_template("assets/index.html", page=page, sites=_site_choices(), args=args)
 
@@ -64,13 +66,20 @@ def index():
 def _apply_form(asset, form, files, is_new):
     errors = []
     tag = clean(form.get("tag_number"), 50)
-    if not tag:
-        errors.append("Tag number is required.")
-    else:
+    no_tag = bool(form.get("tag_missing")) and not tag  # typing a tag number always wins over the tick box
+    if tag:
         dup = Asset.query.filter(Asset.tag_number == tag, Asset.id != asset.id).first() if asset.id else \
             Asset.query.filter_by(tag_number=tag).first()
         if dup:
             errors.append(f"Tag number {tag} is already used by '{dup.name}'.")
+    elif not no_tag:
+        errors.append("Enter the UNISA tag number, or tick 'No visible tag' if the item has none you can read.")
+    if no_tag:
+        has_photo = bool(asset.photo) or bool(files.get("photo") and files["photo"].filename)
+        if not has_photo:
+            errors.append("Add a photo of an item without a visible tag, so it can be identified later.")
+        if not clean(form.get("location")):
+            errors.append("Say which room / area an item without a tag is in, so it can be found and re-tagged.")
     if not clean(form.get("name")):
         errors.append("Name / description is required.")
     if form.get("category") not in CATEGORY_GROUP:
@@ -89,7 +98,8 @@ def _apply_form(asset, form, files, is_new):
         return errors
 
     before = {f: getattr(asset, f) for f in TRACKED_FIELDS}
-    asset.tag_number = tag
+    asset.tag_number = tag or None
+    asset.tag_missing = no_tag
     asset.serial_number = clean(form.get("serial_number"), 100)
     asset.name = clean(form.get("name"), 150)
     asset.category = form["category"]
@@ -115,9 +125,11 @@ def _apply_form(asset, form, files, is_new):
         asset.created_at = now()
     else:
         changes = []
+        def show(v):
+            return ("yes" if v else "no") if isinstance(v, bool) else (v or "—")
         for f in TRACKED_FIELDS:
             if before[f] != getattr(asset, f):
-                changes.append(f"{f.replace('_', ' ')}: {before[f] or '—'} → {getattr(asset, f) or '—'}")
+                changes.append(f"{f.replace('_', ' ')}: {show(before[f])} → {show(getattr(asset, f))}")
         if photo:
             changes.append("photo replaced")
         _history(asset, "updated", "; ".join(changes) or "No field changes")
@@ -135,7 +147,8 @@ def create():
             _history(asset, "created", f"Recorded as {label(ASSET_CONDITIONS, asset.condition)}, "
                                        f"{label(ASSET_STATUSES, asset.status)}")
             db.session.commit()
-            flash(f"Asset {asset.tag_number} recorded.", "success")
+            flash(f"Asset {asset.ref} recorded." + (" It is marked as having no visible tag: fill in the tag number "
+                                                   "once it is re-tagged." if asset.tag_missing else ""), "success")
             return redirect(url_for("assets.view", asset_id=asset.id))
         db.session.rollback()
         for e in errors:
@@ -212,10 +225,10 @@ def verify(asset_id):
 @permission_required("assets.delete")
 def delete(asset_id):
     asset = _get_asset(asset_id)
-    if request.form.get("confirm_tag", "").strip() != asset.tag_number:
-        flash("Type the asset's tag number to confirm the deletion.", "danger")
+    if request.form.get("confirm_tag", "").strip().upper() != asset.ref.upper():
+        flash("Type the asset's reference to confirm the deletion.", "danger")
         return redirect(url_for("assets.view", asset_id=asset.id))
-    tag = asset.tag_number
+    tag = asset.ref
     delete_upload(asset.photo)
     db.session.delete(asset)
     db.session.commit()

@@ -10,7 +10,7 @@ from app.models.choices import VISITOR_TYPES, VISIT_PURPOSES, PROVINCES, values
 from app.services import otp as otp_service
 from app.services.booking_rules import describe as describe_chance
 from app.services.mailer import send_email
-from app.utils.helpers import clean, parse_uuid, parse_int, make_reference
+from app.utils.helpers import clean, parse_uuid, make_reference
 from app.utils.timeutil import now, today
 
 student_bp = Blueprint("student", __name__, url_prefix="/students")
@@ -41,13 +41,18 @@ def notify_booking(booking, event):
     slot = booking.slot
     where = (f"{slot.site.name}, {slot.date:%A %d %B %Y} {slot.start_time:%H:%M}-{slot.end_time:%H:%M}"
              if slot and slot.site else "no slot")
+    venue = []
+    if slot and slot.site and slot.site.physical_address:
+        venue.append(f"Venue address: {slot.site.physical_address}")
+    if slot and slot.notes:
+        venue.append(f"Directions / notes: {slot.notes}")
     lines = [f"Dear {booking.full_name},", ""]
     if event == "confirmed":
         subject = f"Micro-teaching booking confirmed ({booking.reference})"
-        lines += [f"Your micro-teaching lesson is booked: {where}.", f"Reference: {booking.reference}"]
+        lines += [f"Your micro-teaching lesson is booked: {where}.", *venue, f"Reference: {booking.reference}"]
     elif event == "changed":
         subject = f"Micro-teaching booking changed ({booking.reference})"
-        lines += [f"Your micro-teaching lesson is now: {where}.", f"Reference: {booking.reference}"]
+        lines += [f"Your micro-teaching lesson is now: {where}.", *venue, f"Reference: {booking.reference}"]
     elif event == "cancelled":
         subject = f"Micro-teaching booking cancelled ({booking.reference})"
         lines += ["Your micro-teaching booking was cancelled. You can book a new slot at any time."]
@@ -124,8 +129,7 @@ def register_visit():
                           student_number=clean(form.get("student_number"), 20), email=email,
                           phone=clean(form.get("phone"), 20), organisation=clean(form.get("organisation"), 150),
                           purpose=form["purpose"], purpose_detail=clean(form.get("purpose_detail"), 255),
-                          group_size=max(parse_int(form.get("group_size"), 1) or 1, 1),
-                          self_registered=True, time_in=now())
+                          group_size=1, self_registered=True, time_in=now())
         db.session.add(visitor)
         db.session.commit()
         return render_template("student/visit_done.html", visitor=visitor)

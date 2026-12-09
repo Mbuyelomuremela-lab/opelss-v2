@@ -279,7 +279,7 @@ def return_equipment(booking_id):
     if ea.returned_at is None:
         _return(ea)
         db.session.commit()
-        flash(f"{ea.asset.tag_number} returned.", "success")
+        flash(f"{ea.asset.ref} returned.", "success")
     return redirect(url_for("events.view", event_id=ea.event_id) + "#equipment")
 
 

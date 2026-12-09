@@ -21,12 +21,12 @@ def home():
 
 @main_bp.route("/support-hubs")
 def support_hubs():
-    sites = (Site.query.filter(Site.active.is_(True), Site.site_type != "hq")
-             .order_by(Site.province, Site.name).all())
-    by_province = {}
-    for s in sites:
-        by_province.setdefault(s.province, []).append(s)
-    return render_template("support_hubs.html", by_province=by_province, provinces=dict(PROVINCES))
+    sites = Site.query.filter(Site.active.is_(True), Site.site_type != "hq").all()
+    by_region = {}
+    for s in sorted(sites, key=lambda s: (s.region is None, s.region.name if s.region else "",
+                                          s.site_type != "regional_office", s.name)):
+        by_region.setdefault(s.region.name if s.region else "Other", []).append(s)
+    return render_template("support_hubs.html", by_region=by_region, provinces=dict(PROVINCES))
 
 
 @main_bp.route("/files/<path:filename>")
@@ -36,4 +36,6 @@ def uploaded_file(filename):
     full = os.path.normpath(os.path.join(root, filename))
     if not full.startswith(os.path.normpath(root)) or not os.path.isfile(full):
         abort(404)
+    if os.path.relpath(full, os.path.normpath(root)).replace("\\", "/").split("/")[0] == "offsite":
+        abort(404)  # off-site attachments are personal: only served through offsite.attachment
     return send_from_directory(root, filename)

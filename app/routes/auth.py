@@ -5,7 +5,7 @@ from flask_login import login_user, logout_user, login_required, current_user
 
 from app.extensions import db
 from app.models import User, AuditLog
-from app.services import password_reset as reset
+from app.services import offsite, password_reset as reset
 from app.utils.helpers import distance_m, parse_float
 from app.utils.timeutil import now
 
@@ -65,7 +65,11 @@ def login():
         flash("Your account is deactivated. Contact an administrator.", "danger")
         return render_template("staff/login.html", email=email), 403
 
-    error = check_geofence(user, lat, lng)
+    away = offsite.active_request(user) if user.requires_geofence else None
+    error = None if away else check_geofence(user, lat, lng)
+    if away:
+        db.session.add(AuditLog(user_id=user.id, action="login.offsite", target=user.primary_email,
+                                details=f"location check skipped: approved off-site request {away.reference}"))
     if error:
         db.session.add(AuditLog(user_id=user.id, action="login.denied_location", target=user.primary_email,
                                 details=f"{error} (lat={lat}, lng={lng})"))

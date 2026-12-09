@@ -4,13 +4,32 @@ Each list holds (value, label) pairs. Values are stored in the database,
 labels are shown to people.
 """
 
+# A teacher centre, e-learning lab and support hub are one kind of place with three names.
+# Centres and regional offices fall under a region; HQ is not under any region.
 SITE_TYPES = [
-    ("support_hub", "Support Hub"),
-    ("lab", "e-Learning Lab"),
-    ("centre", "Teacher Centre"),
+    ("centre", "Teacher Centre / e-Learning Lab / Support Hub"),
     ("regional_office", "Regional Office"),
     ("hq", "Headquarters"),
 ]
+SITE_TYPES_SHORT = {"centre": "Centre / Lab / Hub", "regional_office": "Regional Office", "hq": "Headquarters"}
+
+# ---------------------------------------------------------------- off-site work (location and time checks paused)
+OFFSITE_REASONS = [
+    ("workshop", "Workshop"),
+    ("training", "Training"),
+    ("event", "Event / campaign"),
+    ("meeting", "Meeting"),
+    ("site_visit", "Visit to another site"),
+    ("other", "Other"),
+]
+OFFSITE_STATUSES = [
+    ("pending", "Pending approval"),
+    ("approved", "Approved"),
+    ("declined", "Declined"),
+    ("cancelled", "Cancelled"),
+    ("ended", "Ended early"),
+]
+OFFSITE_MAX_DAYS = 31
 
 PROVINCES = [
     ("EC", "Eastern Cape"), ("FS", "Free State"), ("GP", "Gauteng"),
@@ -126,7 +145,7 @@ ENQUIRY_CATEGORIES = [
     ("application", "Application"),
     ("mylife_myunisa", "myLife / myUnisa access"),
     ("assessment", "Assignments & exams"),
-    ("micro_teaching", "Micro-teaching / WIL"),
+    ("micro_teaching", "Micro-teaching"),
     ("finance", "Finance / NSFAS"),
     ("technical", "Technical support"),
     ("other", "Other"),
