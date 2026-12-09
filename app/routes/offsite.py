@@ -9,7 +9,7 @@ declined or ended, never deleted.
 """
 import os
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, send_from_directory
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import current_user
 from sqlalchemy import or_
 
@@ -18,7 +18,7 @@ from app.models import OffsiteRequest, User, AuditLog
 from app.models.choices import OFFSITE_REASONS, OFFSITE_STATUSES, OFFSITE_MAX_DAYS, label, values
 from app.services import offsite as offsite_service
 from app.services.emails import send_message
-from app.utils.helpers import (clean, parse_date, paginate, save_upload, make_reference, upload_root,
+from app.utils.helpers import (clean, parse_date, paginate, save_upload, make_reference, send_upload,
                                DOCUMENT_EXTENSIONS)
 from app.utils.security import permission_required
 from app.utils.timeutil import now, today
@@ -250,11 +250,7 @@ def attachment(req_id):
     req = _get(req_id)
     if not req.attachment:
         abort(404)
-    root = upload_root()
-    full = os.path.normpath(os.path.join(root, req.attachment))
-    if not full.startswith(os.path.normpath(root)) or not os.path.isfile(full):
-        abort(404)
-    return send_from_directory(root, req.attachment, download_name=req.attachment_name or os.path.basename(req.attachment))
+    return send_upload(req.attachment, download_name=req.attachment_name or os.path.basename(req.attachment))
 
 
 @offsite_bp.route("/<uuid:req_id>/decide", methods=["POST"])

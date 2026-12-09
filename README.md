@@ -20,6 +20,8 @@ The app has two sides:
 - [CLI commands](#cli-commands)
 - [First steps as admin](#first-steps-as-admin)
 - [Business rules built in](#business-rules-built-in)
+- [File storage](#file-storage)
+- [Deploying on Vercel](#deploying-on-vercel)
 - [Database migrations](#database-migrations)
 - [Upgrading](#upgrading)
 - [E-mail and SMS](#e-mail-and-sms)
@@ -256,8 +258,15 @@ All settings come from environment variables (loaded from `.env`). See [.env.exa
 | `DATABASE_URI` | yes (local) | – | SQLAlchemy URI, e.g. `postgresql+psycopg://user:pass@host:5432/db`. Set automatically by Compose. |
 | `PORT` | no | `3000` | Port for `python run.py` (Docker uses 8000). |
 | `FLASK_ENV` | no | – | `production` turns on secure (HTTPS-only) cookies. |
-| `UPLOAD_FOLDER` | no | `instance/uploads` | Where asset photos, profile pictures and event documents are stored. |
-| `MAX_UPLOAD_MB` | no | `15` | Largest upload allowed, in MB. |
+| `DATABASE_URL` | no | – | Accepted instead of `DATABASE_URI` (the name Vercel and the previous app use). `postgres://` URLs are converted and remote hosts get `sslmode=require`. |
+| `AZURE_STORAGE_CONNECTION_STRING` | on Vercel | – | Store uploads in Azure Blob storage. Empty = the local `UPLOAD_FOLDER`. See [File storage](#file-storage). |
+| `AZURE_STORAGE_CONTAINER` | no | `uploads` | Blob container for uploads. |
+| `STORAGE_LIMIT_GB` | no | `4.5` | Uploads are refused once stored files would pass this. |
+| `STORAGE_MONTHLY_WRITE_LIMIT` | no | `9000` | Uploads per calendar month before uploads are refused. |
+| `STORAGE_MONTHLY_READ_LIMIT` | no | `18000` | File downloads per month; only warned about, never blocked. |
+| `UPLOAD_FOLDER` | no | `instance/uploads` | Local folder for uploads when Azure Blob storage is not configured. |
+| `MAX_UPLOAD_MB` | no | `15` (`4` on Vercel) | Largest upload allowed, in MB. Photos are shrunk to 1600 px before storing. |
+| `BEHIND_PROXY` | no | on for Vercel | Trust `X-Forwarded-*` headers so e-mail links use the public https address. |
 | `DEFAULT_GEOFENCE_RADIUS_M` | no | `200` | Login radius (metres) used when a site has none set. |
 | `OTP_TTL_MINUTES` | no | `30` | Minutes an e-mailed one-time code (student PIN, password reset) stays valid. |
 | `MAIL_BACKEND` | no | `console` | `console` prints e-mails to the server log; `smtp` sends them. See [E-mail and SMS](#e-mail-and-sms). |
@@ -283,6 +292,8 @@ Run with `flask <command>` locally, or `docker compose exec web flask <command>`
 | --- | --- |
 | `flask init-system` | Creates permissions, the six default roles, the HQ site and the admin account. Run again any time to reset the admin password. Options: `--email`, `--name`, `--password`, `--reset-role-permissions` (puts the default permissions back on the built-in roles). |
 | `flask sync-permissions` | Adds new permission codes after an upgrade, keeping existing role assignments. |
+| `flask storage-status` | Shows stored bytes and this month's uploads and downloads against the limits. |
+| `flask storage-sync` | Counts the files already in storage (run once after upgrading an install with uploads). |
 | `flask test-email <address>` | Sends a test e-mail with the current `MAIL_*` settings. |
 | `flask test-sms <number>` | Sends a test SMS with the current `SMS_*` settings. |
 | `flask db upgrade` | Applies database migrations. |
@@ -314,6 +325,41 @@ Run with `flask <command>` locally, or `docker compose exec web flask <command>`
 | Events | Plans go draft → awaiting approval → approved / declined (with a comment) → in progress → completed. |
 
 ---
+
+## File storage
+
+Uploads (asset and fault photos, profile pictures, event and task documents, off-site attachments) go to
+**Azure Blob storage** when `AZURE_STORAGE_CONNECTION_STRING` is set, otherwise to `UPLOAD_FOLDER`.
+
+Every file is counted in the `stored_files` table and every month's operations in `storage_months`, so the
+app stays inside Azure's free allowance (5 GB stored, about 10,000 writes and 20,000 reads a month):
+
+* an upload is refused when it would take storage past `STORAGE_LIMIT_GB` (4.5 GB) or the month past
+  `STORAGE_MONTHLY_WRITE_LIMIT` (9,000 uploads). Users see a clear message; the rest of the app keeps working;
+* admins get an e-mail when storage or the month's operations reach 80%, 90% and 100%, and a notice on
+  their dashboard from 80%;
+* files are served with a one-year private browser cache and an ETag, so a picture someone has already
+  seen is not downloaded from Azure again; downloads are counted but never blocked;
+* photos larger than 400 KB are shrunk to 1600 px before storing.
+
+Admins see the figures under **Management > File storage**, where they can also remove unused files
+(stored, but no longer used by any record) and recount the stored files. From the command line:
+`flask storage-status`, and `flask storage-sync` to count files that were stored before this feature
+(run it once after upgrading an install that already has uploads).
+
+## Deploying on Vercel
+
+Vercel runs the app as a Python function from `wsgi.py` (a Flask object named `app`); `.python-version`
+picks Python 3.14. There is no build or start command to set and no Docker.
+
+1. Environment variables in the Vercel project: `SECRET_KEY`, `DATABASE_URL` (or `DATABASE_URI`),
+   `AZURE_STORAGE_CONNECTION_STRING`, the `MAIL_*` / `SMS_*` settings, and `FLASK_ENV=production`.
+   `VERCEL=1` is set by Vercel itself: it switches on small database pools, secure cookies, proxy headers
+   and the 4 MB upload limit.
+2. Vercel cannot run migrations. Run them from your own computer against the same database before
+   deploying a version that needs them:
+   `flask db upgrade` then `flask sync-permissions` (with `DATABASE_URI` pointing at that database).
+3. Vercel's disk is temporary: without Azure Blob storage, uploads would disappear.
 
 ## Database migrations
 

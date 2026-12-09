@@ -1,11 +1,10 @@
-import os
-
-from flask import Blueprint, render_template, send_from_directory, abort, current_app
+from flask import Blueprint, render_template, abort, current_app
 from flask_login import login_required
 
 from app.models import Site
 from app.models.choices import PROVINCES
 from app.services.youtube import random_videos
+from app.utils.helpers import send_upload
 
 
 main_bp = Blueprint("main", __name__, url_prefix="/", template_folder="templates")
@@ -32,10 +31,6 @@ def support_hubs():
 @main_bp.route("/files/<path:filename>")
 @login_required
 def uploaded_file(filename):
-    root = current_app.config["UPLOAD_FOLDER"]
-    full = os.path.normpath(os.path.join(root, filename))
-    if not full.startswith(os.path.normpath(root)) or not os.path.isfile(full):
-        abort(404)
-    if os.path.relpath(full, os.path.normpath(root)).replace("\\", "/").split("/")[0] == "offsite":
+    if filename.replace("\\", "/").split("/")[0] == "offsite":
         abort(404)  # off-site attachments are personal: only served through offsite.attachment
-    return send_from_directory(root, filename)
+    return send_upload(filename)

@@ -10,6 +10,13 @@
 </div>
 
 {% include "bookings/_mark_reminder.html" %}
+{% if storage_alert %}
+<div class="alert alert-{{ storage_alert.level }} d-flex flex-wrap align-items-center gap-2">
+  <i class="fa-solid fa-hard-drive"></i>
+  <div class="flex-grow-1">{% if storage_alert.blocked %}<strong>Uploads are paused.</strong> {% endif %}{{ storage_alert.text }}</div>
+  <a href="{{ url_for('admin.storage') }}" class="btn btn-sm btn-outline-dark">File storage</a>
+</div>
+{% endif %}
 <div class="row g-3 mb-4">
   {% if 'attendance' in d %}
   {% set rec = d.attendance %}

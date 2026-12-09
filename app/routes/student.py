@@ -179,7 +179,9 @@ def track_enquiry():
         ref = (request.form.get("reference") or "").strip().upper()
         ident = (request.form.get("identity") or "").strip().lower()
         enquiry = Enquiry.query.filter_by(reference=ref).first()
-        if enquiry is None or ident not in {(enquiry.email or "").lower(), (enquiry.student_number or "").lower()}:
+        # empty values never match (imported enquiries have no e-mail; a blank identity must not open them)
+        known = {v for v in ((enquiry.email or "").lower(), (enquiry.student_number or "").lower()) if v} if enquiry else set()
+        if not ident or ident not in known:
             enquiry = None
             flash("No enquiry matches that reference number and e-mail / student number.", "warning")
     return render_template("student/track_enquiry.html", enquiry=enquiry)

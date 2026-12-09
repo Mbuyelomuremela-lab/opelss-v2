@@ -1,0 +1,13 @@
+# not needed by the running app on Vercel (migrations are run from a computer, see README)
+.venv/
+instance/
+docs/
+scripts/
+migrations/
+Dockerfile
+docker-compose.yml
+docker-entrypoint.sh
+.dockerignore
+.env
+.env.*
+!.env.example

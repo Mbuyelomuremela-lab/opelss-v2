@@ -1,11 +1,7 @@
 import math
-import os
 import secrets
 import uuid
 from datetime import datetime, date, time
-
-from flask import current_app
-from werkzeug.utils import secure_filename
 
 from app.utils.timeutil import now
 
@@ -94,39 +90,21 @@ def make_reference(prefix):
 
 
 # ------------------------------------------------------------------ uploads
-def upload_root():
-    root = current_app.config["UPLOAD_FOLDER"]
-    os.makedirs(root, exist_ok=True)
-    return root
-
-
+# Files live in Azure Blob storage or the local folder, with usage limits: see app/services/storage.py.
 def save_upload(file_storage, folder, allowed=IMAGE_EXTENSIONS):
-    """Save an uploaded file under UPLOAD_FOLDER/<folder>/ and return its relative path.
-
-    Returns None when no file was sent. Raises ValueError for a disallowed type.
-    """
-    if not file_storage or not file_storage.filename:
-        return None
-    original = secure_filename(file_storage.filename)
-    ext = original.rsplit(".", 1)[-1].lower() if "." in original else ""
-    if ext not in allowed:
-        raise ValueError(f"File type .{ext or '?'} is not allowed. Allowed: {', '.join(sorted(allowed))}")
-    target_dir = os.path.join(upload_root(), folder)
-    os.makedirs(target_dir, exist_ok=True)
-    name = f"{uuid.uuid4().hex}.{ext}"
-    file_storage.save(os.path.join(target_dir, name))
-    return f"{folder}/{name}"
+    """Store an uploaded file; returns its key or None. Raises ValueError with a message for the user."""
+    from app.services import storage
+    return storage.save_upload(file_storage, folder, allowed)
 
 
-def delete_upload(relative_path):
-    if not relative_path:
-        return
-    path = os.path.normpath(os.path.join(upload_root(), relative_path))
-    if path.startswith(os.path.normpath(upload_root())) and os.path.isfile(path):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+def delete_upload(key):
+    from app.services import storage
+    storage.delete_upload(key)
+
+
+def send_upload(key, download_name=None, as_attachment=False):
+    from app.services import storage
+    return storage.send_upload(key, download_name=download_name, as_attachment=as_attachment)
 
 
 def paginate(query, page=1, per_page=25):

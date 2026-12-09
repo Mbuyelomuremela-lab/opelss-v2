@@ -12,7 +12,7 @@ from app.models import User, Role, Permission, Region, Site, AuditLog, Attendanc
 from app.models.choices import SITE_TYPES, PROVINCES, values
 from app.services.permissions import PERMISSIONS, grantable_codes, DELEGATION_CODES
 from app.utils.helpers import paginate, clean, parse_uuid, parse_float, parse_int
-from app.utils.security import permission_required
+from app.utils.security import permission_required, admin_required
 from app.utils.timeutil import now
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/staff/admin")
@@ -414,3 +414,51 @@ def audit_log():
     page = paginate(AuditLog.query.order_by(AuditLog.created_at.desc()),
                        page=request.args.get("page", 1, type=int), per_page=50)
     return render_template("admin/audit.html", page=page)
+
+
+# ------------------------------------------------------------------ storage (uploaded files)
+@admin_bp.route("/storage")
+@admin_required
+def storage():
+    from sqlalchemy import func
+    from app.models import StoredFile, StorageMonth
+    from app.services import storage as st
+    u = st.usage()
+    folders = db.session.query(StoredFile.folder, func.count(), func.coalesce(func.sum(StoredFile.size_bytes), 0)) \
+        .group_by(StoredFile.folder).order_by(func.sum(StoredFile.size_bytes).desc()).all()
+    largest = StoredFile.query.order_by(StoredFile.size_bytes.desc()).limit(10).all()
+    months = StorageMonth.query.order_by(StorageMonth.month.desc()).limit(12).all()
+    unused = st.unused_files()
+    return render_template("admin/storage.html", u=u, folders=folders, largest=largest, months=months,
+                           unused=unused, unused_bytes=sum(f.size_bytes for f in unused), alert=st.alert(u),
+                           human=st.human, referenced=st.referenced_keys())
+
+
+@admin_bp.route("/storage/clean-unused", methods=["POST"])
+@admin_required
+def storage_clean_unused():
+    from app.services import storage as st
+    files = st.unused_files()
+    freed = sum(f.size_bytes for f in files)
+    keys = [f.key for f in files]
+    for key in keys:
+        st.delete_upload(key)
+    audit("storage.cleaned", f"{len(keys)} unused files", f"freed {st.human(freed)}")
+    db.session.commit()
+    st.check_warnings()
+    flash(f"Removed {len(keys)} unused files and freed {st.human(freed)}." if keys else "There were no unused files.",
+          "success")
+    return redirect(url_for("admin.storage"))
+
+
+@admin_bp.route("/storage/recount", methods=["POST"])
+@admin_required
+def storage_recount():
+    from app.services import storage as st
+    added, removed, total = st.sync_from_backend()
+    audit("storage.recounted", f"{total} files", f"{added} added, {removed} removed")
+    db.session.commit()
+    st.check_warnings()
+    flash(f"Recounted {total} stored files ({added} newly counted, {removed} no longer there).", "success")
+    return redirect(url_for("admin.storage"))
+

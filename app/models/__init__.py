@@ -9,6 +9,7 @@ from .operations import (
 )
 from .events import Event, EventDocument, EventAsset, Task, TaskUpdate
 from .settings import AppSetting
+from .storage import StoredFile, StorageMonth
 
 # exporting all the module for flask migrate to detect them
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "Visitor", "MicroTeachingSlot", "MicroTeachingBooking", "MicroTeachingBookingHistory",
     "StudentOTP", "Enquiry", "EnquiryUpdate", "AttendanceRecord", "OffsiteRequest",
     "Event", "EventDocument", "EventAsset", "Task", "TaskUpdate", "AppSetting",
+    "StoredFile", "StorageMonth",
 ]

@@ -95,4 +95,11 @@ def index():
         d["early_today"] = AttendanceRecord.query.filter(AttendanceRecord.work_date == t,
                                                          AttendanceRecord.early_reason.isnot(None)).count()
 
-    return render_template("staff/dashboard.html", d=d, today=t)
+    storage_alert = None
+    if current_user.is_admin:
+        try:
+            from app.services.storage import alert
+            storage_alert = alert()
+        except Exception:  # the notice must never break the dashboard
+            db.session.rollback()
+    return render_template("staff/dashboard.html", d=d, today=t, storage_alert=storage_alert)

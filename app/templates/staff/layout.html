@@ -50,6 +50,7 @@
       {% if can_any('permissions.grant', 'roles.manage') %}<a href="{{ url_for('admin.roles') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.role') %}active{% endif %}"><i class="fa-solid fa-user-shield"></i><span>Roles & permissions</span></a>{% endif %}
       {% if can_any('sites.manage', 'sites.location') %}<a href="{{ url_for('admin.sites') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.site') %}active{% endif %}"><i class="fa-solid fa-location-dot"></i><span>Sites & hubs</span></a>{% endif %}
       {% if can('permissions.grant') %}{{ nav('admin.audit_log', 'fa-clipboard-list', 'Audit log') }}{% endif %}
+      {% if current_user.is_admin %}{{ nav('admin.storage', 'fa-hard-drive', 'File storage', 'admin.storage') }}{% endif %}
       {% endif %}
 
       <div class="section-label">Account</div>

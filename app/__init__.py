@@ -13,7 +13,18 @@ from .extensions import db, migrate, login_manager, csrf
 def create_app(config_object=Config):
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config.from_object(config_object)
-    os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    if app.config.get("IS_VERCEL"):
+        missing = [n for n, v in (("SECRET_KEY", app.config.get("SECRET_KEY")),
+                                  ("DATABASE_URI or DATABASE_URL", app.config.get("SQLALCHEMY_DATABASE_URI"))) if not v]
+        if missing:
+            raise RuntimeError("Missing environment variables on Vercel: " + ", ".join(missing))
+    if app.config.get("BEHIND_PROXY"):
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    try:
+        os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    except OSError:
+        pass  # read-only disk: uploads then need Azure Blob storage
 
     db.init_app(app=app)
 
@@ -167,6 +178,24 @@ def _register_cli(app):
         click.echo(f"{'Sent' if ok else 'FAILED'} to {to_e164(app.config['SMS_REDIRECT_TO'] or number, app.config['SMS_COUNTRY_CODE'])} "
                    f"via {backend}" + ("" if ok else ": see the error above / in the log"))
         raise SystemExit(0 if ok else 1)
+
+    @app.cli.command("storage-sync")
+    def storage_sync_cmd():
+        """Count the files already in storage (Azure Blob container or local folder)."""
+        from .services import storage
+        added, removed, total = storage.sync_from_backend()
+        u = storage.usage()
+        click.echo(f"{storage.backend()}: {total} files, {added} newly counted, {removed} gone. "
+                   f"Using {storage.human(u['used'])} of {storage.human(u['limit'])} ({u['used_pct']}%).")
+
+    @app.cli.command("storage-status")
+    def storage_status_cmd():
+        """Show storage use and this month's operations."""
+        from .services import storage
+        u = storage.usage()
+        click.echo(f"backend {u['backend']} | stored {storage.human(u['used'])} of {storage.human(u['limit'])} "
+                   f"({u['used_pct']}%), {u['files']} files | {u['month']}: writes {u['writes']}/{u['write_limit']}, "
+                   f"reads {u['reads']}/{u['read_limit']}, refused {u['refused']}")
 
     @app.cli.command("sync-permissions")
     def sync_permissions_cmd():
