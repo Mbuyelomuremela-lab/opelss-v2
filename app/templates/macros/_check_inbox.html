@@ -1,0 +1,9 @@
+{# Help people find a code e-mail. Pass `sent_to` (an address or a description) before including. #}
+<div class="alert alert-info small text-start mb-3">
+  <div class="mb-1"><i class="fa-solid fa-envelope me-1"></i> Code sent to <strong>{{ sent_to }}</strong>.</div>
+  <div class="mb-1"><i class="fa-solid fa-magnifying-glass me-1"></i> Look for an e-mail from
+    <strong>{{ (config.MAIL_DEFAULT_SENDER or 'OPELSS') }}</strong>. It can take a minute or two to arrive.</div>
+  <div><i class="fa-solid fa-triangle-exclamation me-1"></i> Not in your inbox? Check your <strong>Spam</strong> or
+    <strong>Junk</strong> folder (and <em>Promotions</em> / <em>Updates</em> in Gmail). If it's there, mark it
+    <strong>Not spam</strong> so the next ones reach your inbox.</div>
+</div>

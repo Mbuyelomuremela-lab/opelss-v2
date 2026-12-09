@@ -4,16 +4,17 @@
 {% block navigations %}{% endblock %}
 {% block content %}
 <div class="row justify-content-center py-lg-4">
-  <div class="col-md-8 col-lg-5">
+  <div class="col-md-8 col-lg-6">
     <div class="card p-4 p-lg-5">
       <div class="text-center mb-4">
         <span class="feature-icon icon-green mb-3"><i class="fa-solid fa-message"></i></span>
         <h1 class="h4 page-title mb-1">Enter your code</h1>
-        <p class="text-muted small mb-0">Type the 6-digit code we sent you.</p>
+        <p class="text-muted small mb-0">Type the 6-digit code we sent you. It expires in {{ config.OTP_TTL_MINUTES }} minutes.</p>
       </div>
+      {% if sent_to %}{% include "macros/_check_inbox.html" %}{% endif %}
       <form method="post">
         {{ csrf() }}
-        <input name="code" class="form-control form-control-lg text-center mb-3" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus autocomplete="one-time-code" placeholder="••••••" style="letter-spacing:.5em">
+        <input name="code" class="form-control form-control-lg text-center mb-3" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus autocomplete="one-time-code" placeholder="6-digit code" style="letter-spacing:.3em">
         <button class="btn btn-primary w-100">Verify code</button>
       </form>
       <div class="d-flex justify-content-between mt-4 small">

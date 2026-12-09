@@ -22,7 +22,7 @@ The app has two sides:
 - [Business rules built in](#business-rules-built-in)
 - [Database migrations](#database-migrations)
 - [Upgrading](#upgrading)
-- [E-mail](#e-mail)
+- [E-mail and SMS](#e-mail-and-sms)
 - [Troubleshooting](#troubleshooting)
 - [Notes](#notes)
 
@@ -256,8 +256,16 @@ All settings come from environment variables (loaded from `.env`). See [.env.exa
 | `UPLOAD_FOLDER` | no | `instance/uploads` | Where asset photos, profile pictures and event documents are stored. |
 | `MAX_UPLOAD_MB` | no | `15` | Largest upload allowed, in MB. |
 | `DEFAULT_GEOFENCE_RADIUS_M` | no | `200` | Login radius (metres) used when a site has none set. |
-| `OTP_TTL_MINUTES` | no | `10` | Minutes a student's e-mailed one-time PIN stays valid. |
-| `MAIL_BACKEND` | no | `console` | `console` prints e-mails to the server log. |
+| `OTP_TTL_MINUTES` | no | `30` | Minutes an e-mailed one-time code (student PIN, password reset) stays valid. |
+| `MAIL_BACKEND` | no | `console` | `console` prints e-mails to the server log; `smtp` sends them. See [E-mail and SMS](#e-mail-and-sms). |
+| `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USE_TLS`, `MAIL_USE_SSL` | for `smtp` | –, `587`, `true`, `false` | The SMTP server and how to connect to it. |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | for `smtp` | – | SMTP login. |
+| `MAIL_DEFAULT_SENDER`, `MAIL_REPLY_TO` | for `smtp` | – | From address (e.g. `OPELSS <noreply@yourdomain>`) and an optional Reply-To. |
+| `MAIL_REDIRECT_TO` | no | – | Testing: every e-mail goes to this address instead. |
+| `SMS_BACKEND` | no | `console` | `console`, `smsportal`, `bulksms` or `twilio`. |
+| `SMS_USERNAME`, `SMS_PASSWORD`, `SMS_SENDER` | for a gateway | – | Gateway credentials and sender (see below). |
+| `SMS_COUNTRY_CODE` | no | `27` | Put in front of local numbers like `071 234 5678`. |
+| `SMS_REDIRECT_TO` | no | – | Testing: every SMS goes to this number instead. |
 
 ---
 
@@ -269,6 +277,8 @@ Run with `flask <command>` locally, or `docker compose exec web flask <command>`
 | --- | --- |
 | `flask init-system` | Creates permissions, the six default roles, the HQ site and the admin account. Run again any time to reset the admin password. Options: `--email`, `--name`, `--password`, `--reset-role-permissions` (puts the default permissions back on the built-in roles). |
 | `flask sync-permissions` | Adds new permission codes after an upgrade, keeping existing role assignments. |
+| `flask test-email <address>` | Sends a test e-mail with the current `MAIL_*` settings. |
+| `flask test-sms <number>` | Sends a test SMS with the current `SMS_*` settings. |
 | `flask db upgrade` | Applies database migrations. |
 | `flask db migrate -m "message"` | Generates a new migration after changing models. |
 
@@ -289,7 +299,7 @@ Run with `flask <command>` locally, or `docker compose exec web flask <command>`
 | Area | Rule |
 | --- | --- |
 | Login | Roles with *login location check* (Intern: Support Hub / Lab / Centre) can only log in, clock in and clock out within their site's radius. Refused attempts are written to the audit log. |
-| Attendance | Clocking out before 15:45 needs a reason. Interns download their monthly timesheet (this or any earlier month) as Excel / CSV. |
+| Attendance | Clocking out before 15:45 needs a reason. Interns download their monthly timesheet (this or any earlier month) as a PDF; managers can also export Excel. |
 | Assets | Records who created, last updated and verified each asset, with dates, photo, tag and serial number, plus a full history. Only roles with `assets.delete` (HQ by default) can delete. |
 | Asset requests | Only *available*, working assets can be requested. Approval puts the asset *on loan*. Equipment booked for an event is *booked* and can't be requested until it is returned. |
 | Micro-teaching | One booking per student number. After being marked absent, a student can choose a new date / venue 3 times; HQ (`bookings.override`) can grant extra chances. Every change is in the booking history. Lab interns only see bookings at their own site. |
@@ -331,9 +341,38 @@ docker compose up -d --build
 
 ---
 
-## E-mail
+## E-mail and SMS
 
-No mail provider is set up yet: the student OTP e-mails are printed in the server console (`MAIL_BACKEND=console`). In Docker, read them with `docker compose logs -f web`. To send real e-mail, implement `send_email` in `app/services/mailer.py`.
+The app sends e-mail for student one-time PINs, booking confirmations and changes, password reset codes, and off-site request decisions, and SMS for password reset codes. With `MAIL_BACKEND=console` / `SMS_BACKEND=console` (the default) the messages are only printed in the server console; in Docker, read them with `docker compose logs -f web`.
+
+**Real e-mail (SMTP).** Set `MAIL_BACKEND=smtp` and the server details in `.env`, then restart the app:
+
+| Provider | `MAIL_SERVER` | Port / security | Login |
+| --- | --- | --- | --- |
+| Office 365 / UNISA mailbox | `smtp.office365.com` | 587, `MAIL_USE_TLS=true` | The mailbox address and its password (SMTP AUTH must be allowed for the mailbox by IT) |
+| Gmail / Google Workspace | `smtp.gmail.com` | 587, `MAIL_USE_TLS=true` | The address and a Google *app password* |
+| SendGrid | `smtp.sendgrid.net` | 587, `MAIL_USE_TLS=true` | `apikey` / the API key |
+
+`MAIL_DEFAULT_SENDER` must be an address the server lets you send as (usually the login mailbox or a verified sender).
+
+**Real SMS.** Set `SMS_BACKEND` and the credentials from the gateway's dashboard:
+
+| `SMS_BACKEND` | `SMS_USERNAME` | `SMS_PASSWORD` | `SMS_SENDER` |
+| --- | --- | --- | --- |
+| `smsportal` | API Client ID | API secret | – |
+| `bulksms` | API token ID | API token secret | optional sender ID |
+| `twilio` | Account SID | Auth token | your Twilio number or Messaging Service SID (required) |
+
+Numbers are sent in international form: a local `071 234 5678` becomes `+27712345678` (`SMS_COUNTRY_CODE`).
+
+**Testing safely.** `MAIL_REDIRECT_TO` and `SMS_REDIRECT_TO` send every message to your own address / number instead of the real recipient. Try the setup with:
+
+```powershell
+flask test-email you@example.org
+flask test-sms 0712345678
+```
+
+A message that can't be sent never breaks the page: the error is written to the server log, the student is asked to try again, and a failed password-reset code is recorded in the audit log (`password.reset_send_failed`).
 
 ---
 

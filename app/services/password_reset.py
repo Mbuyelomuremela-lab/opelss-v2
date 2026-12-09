@@ -25,6 +25,12 @@ from app.utils.timeutil import now
 
 SESSION_KEY = "pw_reset"
 CHANNELS = [("email", "My login e-mail"), ("secondary", "My secondary e-mail"), ("sms", "SMS to my cellphone")]
+
+
+def available_channels():
+    """The ways a code can really be delivered: SMS only once a gateway is set (SMS_BACKEND other than console)."""
+    sms_ready = (current_app.config.get("SMS_BACKEND") or "console").lower() != "console"
+    return [c for c in CHANNELS if c[0] != "sms" or sms_ready]
 RESEND_SECONDS = 60
 MAX_CODES_PER_HOUR = 5
 NEW_PASSWORD_MINUTES = 10
@@ -85,13 +91,26 @@ def _client_ip():
     return (request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip())[:64]
 
 
+def sent_to_hint(identifier, channel):
+    """Where to look for the code, built only from what the person typed and chose, never from the account,
+    so the page still doesn't reveal whether an account exists."""
+    ident = (identifier or "").strip().lower()
+    label = {"email": "your login e-mail", "secondary": "your secondary e-mail",
+             "sms": "your cellphone"}.get(channel, "your contact detail")
+    if channel == "email" and "@" in ident:
+        return f"{ident} ({label}, if that is the address you log in with)"
+    if channel == "secondary" and "@" in ident:
+        return f"{ident} ({label}, if that is the secondary e-mail on your account)"
+    return f"{label} saved on your account (you entered: {ident})"
+
+
 def start(identifier, channel):
     """Send a code if the account and contact detail exist. Always returns None: callers show one
     generic message, so nobody can tell from the page whether an account exists."""
     session.pop(SESSION_KEY, None)
     user = find_user(identifier)
     dest = destination(user, channel) if user is not None and user.active else None
-    state = {"rid": None, "at": now().isoformat(), "tries": 0}
+    state = {"rid": None, "at": now().isoformat(), "tries": 0, "hint": sent_to_hint(identifier, channel)}
     if dest:
         rid = _issue(user, channel, dest)
         state["rid"] = rid
@@ -120,13 +139,22 @@ def _issue(user, channel, dest):
                             details=f"code sent by {channel} to {mask(dest, channel)}; ip={_client_ip()}"))
     db.session.commit()
     if channel == "sms":
-        send_sms(dest, f"OPELSS password reset code: {code}. It expires in {ttl} min. Never share this code.")
+        sent = send_sms(dest, f"OPELSS password reset code: {code}. It expires in {ttl} min. Never share this code.")
     else:
-        send_email(dest, "OPELSS password reset code",
-                   f"Hello {user.full_name or ''},\n\nYour password reset code is {code}.\n"
-                   f"It expires in {ttl} minutes and can only be used once.\n\n"
-                   "If you did not ask to reset your password, ignore this message: your password stays the same. "
-                   "Never share this code with anyone, including OPELSS staff.")
+        sent = send_email(dest, "OPELSS password reset code",
+                          f"Hello {user.full_name or ''},\n\nYour password reset code is {code}.\n"
+                          f"It expires in {ttl} minutes and can only be used once.\n\n"
+                          "If you did not ask to reset your password, ignore this message: your password stays the same. "
+                          "Never share this code with anyone, including OPELSS staff.")
+    if not sent:
+        # the page still answers the same way (it must not reveal whether the account exists), but the dead code
+        # is retired so the person can ask again straight away, and the failure is on record for the admins
+        otp.used = True
+        otp.created_at = now() - timedelta(seconds=RESEND_SECONDS)
+        db.session.add(AuditLog(user_id=user.id, action="password.reset_send_failed", target=user.primary_email,
+                                details=f"could not send the code by {channel} to {mask(dest, channel)}"))
+        db.session.commit()
+        return None
     return otp.id
 
 

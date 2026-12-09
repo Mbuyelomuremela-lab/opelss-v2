@@ -8,6 +8,13 @@ load_dotenv()
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
+def _flag(name, default):
+    value = os.getenv(name)
+    if value is None or value.strip() == "":
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
 class Config:
     PORT = int(os.getenv("PORT",3000))
     SECRET_KEY = os.getenv("SECRET_KEY")
@@ -35,12 +42,29 @@ class Config:
     DEFAULT_GEOFENCE_RADIUS_M = int(os.getenv("DEFAULT_GEOFENCE_RADIUS_M", 200))
 
     # student OTPs
-    OTP_TTL_MINUTES = int(os.getenv("OTP_TTL_MINUTES", 10))
+    OTP_TTL_MINUTES = int(os.getenv("OTP_TTL_MINUTES", 30))
     OTP_MAX_ATTEMPTS = 5
 
-    # e-mail and SMS: no provider yet, so messages are written to the server log
+    # e-mail: console (server log) or smtp. See app/services/mailer.py and .env.example
     MAIL_BACKEND = os.getenv("MAIL_BACKEND", "console")
+    MAIL_SERVER = os.getenv("MAIL_SERVER", "")
+    MAIL_PORT = int(os.getenv("MAIL_PORT") or 587)
+    MAIL_USE_TLS = _flag("MAIL_USE_TLS", True)    # STARTTLS, usually port 587
+    MAIL_USE_SSL = _flag("MAIL_USE_SSL", False)   # implicit TLS, usually port 465
+    MAIL_USERNAME = os.getenv("MAIL_USERNAME", "")
+    MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
+    MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER", "")  # e.g. OPELSS <noreply@yourdomain>
+    MAIL_REPLY_TO = os.getenv("MAIL_REPLY_TO", "")
+    MAIL_TIMEOUT = int(os.getenv("MAIL_TIMEOUT") or 15)
+    MAIL_REDIRECT_TO = os.getenv("MAIL_REDIRECT_TO", "")  # testing: send every e-mail here instead
+
+    # SMS: console, smsportal, bulksms or twilio. See app/services/sms.py and .env.example
     SMS_BACKEND = os.getenv("SMS_BACKEND", "console")
+    SMS_USERNAME = os.getenv("SMS_USERNAME", "")
+    SMS_PASSWORD = os.getenv("SMS_PASSWORD", "")
+    SMS_SENDER = os.getenv("SMS_SENDER", "")
+    SMS_COUNTRY_CODE = os.getenv("SMS_COUNTRY_CODE", "27")
+    SMS_REDIRECT_TO = os.getenv("SMS_REDIRECT_TO", "")  # testing: send every SMS here instead
 
     # PDF timesheet header
     TIMESHEET_PROGRAMME = os.getenv("TIMESHEET_PROGRAMME", "UNISA INTERNSHIP PROGRAMME")

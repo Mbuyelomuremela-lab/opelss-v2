@@ -92,10 +92,25 @@ def login():
 
 @auth_bp.route("/logout", methods=["GET", "POST"])
 def logout():
+    idle = request.args.get("reason") == "idle"
     logout_user()
     session.clear()
+    if idle:
+        flash("You were logged out after %d minutes without activity. Log in again to continue."
+              % (current_app.permanent_session_lifetime.total_seconds() // 60), "warning")
+        return redirect(url_for("auth.login"))
     flash("You have been logged out.", "info")
     return redirect(url_for("main.home"))
+
+
+@auth_bp.route("/keep-alive", methods=["POST"])
+def keep_alive():
+    """Called by the 'Stay logged in' button: any request refreshes the session, so this just answers
+    whether the person is still logged in (204) or the session has already ended (401)."""
+    if not current_user.is_authenticated:
+        return "", 401
+    session.modified = True
+    return "", 204
 
 
 @auth_bp.route("/change-password", methods=["GET", "POST"])
@@ -137,15 +152,16 @@ def forgot_password():
     if request.method == "POST":
         identifier = (request.form.get("identifier") or "").strip()[:150]
         channel = request.form.get("channel")
-        if not identifier or channel not in dict(reset.CHANNELS):
+        channels = reset.available_channels()
+        if not identifier or channel not in dict(channels):
             flash("Enter your e-mail or cellphone number and choose where to send the code.", "danger")
-            return render_template("staff/forgot_password.html", channels=reset.CHANNELS,
+            return render_template("staff/forgot_password.html", channels=channels,
                                    identifier=identifier, channel=channel), 400
         reset.start(identifier, channel)
         flash("If an account matches and has that contact detail saved, a 6-digit code is on its way. "
               "It expires in %d minutes." % current_app.config["OTP_TTL_MINUTES"], "info")
         return redirect(url_for("auth.reset_code"))
-    return render_template("staff/forgot_password.html", channels=reset.CHANNELS, channel="email")
+    return render_template("staff/forgot_password.html", channels=reset.available_channels(), channel="email")
 
 
 @auth_bp.route("/forgot-password/code", methods=["GET", "POST"])
@@ -160,8 +176,8 @@ def reset_code():
         flash(error, "danger")
         if reset.pending() is None:
             return redirect(url_for("auth.forgot_password"))
-        return render_template("staff/reset_code.html"), 400
-    return render_template("staff/reset_code.html")
+        return render_template("staff/reset_code.html", sent_to=(reset.pending() or {}).get("hint")), 400
+    return render_template("staff/reset_code.html", sent_to=reset.pending().get("hint"))
 
 
 @auth_bp.route("/forgot-password/new", methods=["GET", "POST"])

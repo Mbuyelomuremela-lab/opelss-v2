@@ -53,6 +53,32 @@
     {% endblock %}
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% if current_user.is_authenticated %}
+    <div class="modal fade" id="idleModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="idleTitle" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="idleTitle"><i class="fa-solid fa-hourglass-half me-2 text-warning"></i>Are you still there?</h2>
+          </div>
+          <div class="modal-body">
+            <p class="mb-2">You've been inactive for a while. For your security you'll be logged out in
+              <strong id="idleCountdown">60</strong> seconds.</p>
+            <p class="small text-muted mb-0">Anything you've typed but not saved on this page will be lost.</p>
+          </div>
+          <div class="modal-footer">
+            <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-secondary">Log out now</a>
+            <button type="button" class="btn btn-primary" id="idleStay">Stay logged in</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="{{ url_for('static', filename='js/idle.js') }}"
+            data-lifetime="{{ config.PERMANENT_SESSION_LIFETIME.total_seconds()|int }}"
+            data-warn="60"
+            data-keepalive="{{ url_for('auth.keep_alive') }}"
+            data-logout="{{ url_for('auth.logout', reason='idle') }}"
+            data-csrf="{{ csrf_token() }}"></script>
+    {% endif %}
     {% block scripts %}{% endblock %}
   </body>
 </html>

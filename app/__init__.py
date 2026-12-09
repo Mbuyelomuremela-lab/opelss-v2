@@ -140,6 +140,28 @@ def _register_cli(app):
         db.session.commit()
         click.echo("Permissions, roles and HQ site are ready.")
 
+    @app.cli.command("test-email")
+    @click.argument("to")
+    def test_email(to):
+        """Send a test e-mail with the current MAIL_* settings."""
+        from .services.mailer import send_email
+        backend = app.config["MAIL_BACKEND"]
+        ok = send_email(to, "OPELSS test e-mail", f"This is a test from OPELSS (MAIL_BACKEND={backend}).\n"
+                                                  "If you can read this, e-mail is set up correctly.")
+        click.echo(f"{'Sent' if ok else 'FAILED'} via {backend}" + ("" if ok else ": see the error above / in the log"))
+        raise SystemExit(0 if ok else 1)
+
+    @app.cli.command("test-sms")
+    @click.argument("number")
+    def test_sms(number):
+        """Send a test SMS with the current SMS_* settings."""
+        from .services.sms import send_sms, to_e164
+        backend = app.config["SMS_BACKEND"]
+        ok = send_sms(number, "OPELSS test SMS: if you can read this, SMS is set up correctly.")
+        click.echo(f"{'Sent' if ok else 'FAILED'} to {to_e164(app.config['SMS_REDIRECT_TO'] or number, app.config['SMS_COUNTRY_CODE'])} "
+                   f"via {backend}" + ("" if ok else ": see the error above / in the log"))
+        raise SystemExit(0 if ok else 1)
+
     @app.cli.command("sync-permissions")
     def sync_permissions_cmd():
         """Add new permission codes after an upgrade (keeps role assignments)."""

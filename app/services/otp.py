@@ -22,12 +22,17 @@ def issue_otp(email, purpose):
     StudentOTP.query.filter_by(email=email, purpose=purpose, used=False).update({"used": True})
     code = f"{secrets.randbelow(1_000_000):06d}"
     ttl = current_app.config["OTP_TTL_MINUTES"]
-    db.session.add(StudentOTP(email=email, purpose=purpose, code_hash=generate_password_hash(code),
-                              expires_at=now() + timedelta(minutes=ttl)))
+    otp = StudentOTP(email=email, purpose=purpose, code_hash=generate_password_hash(code),
+                     expires_at=now() + timedelta(minutes=ttl))
+    db.session.add(otp)
     db.session.commit()
-    send_email(email, "Your OPELSS verification code",
-               f"Your one-time PIN is {code}.\nIt expires in {ttl} minutes.\n"
-               "If you did not ask for this code, ignore this e-mail.")
+    sent = send_email(email, "Your OPELSS verification code",
+                      f"Your one-time PIN is {code}.\nIt expires in {ttl} minutes.\n"
+                      "If you did not ask for this code, ignore this e-mail.")
+    if not sent:
+        db.session.delete(otp)  # no code went out: don't block a retry with the one-minute wait
+        db.session.commit()
+        return False, "We couldn't send the code to that e-mail address right now. Check it and try again in a few minutes."
     return True, None
 
 
