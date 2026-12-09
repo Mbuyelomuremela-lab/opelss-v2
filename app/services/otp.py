@@ -7,7 +7,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 from app.extensions import db
 from app.models import StudentOTP
-from app.services.mailer import send_email
+from app.services.emails import send_message
 from app.utils.timeutil import now
 
 SESSION_KEY = "student_verified"
@@ -26,9 +26,15 @@ def issue_otp(email, purpose):
                      expires_at=now() + timedelta(minutes=ttl))
     db.session.add(otp)
     db.session.commit()
-    sent = send_email(email, "Your OPELSS verification code",
-                      f"Your one-time PIN is {code}.\nIt expires in {ttl} minutes.\n"
-                      "If you did not ask for this code, ignore this e-mail.")
+    what = "confirm your micro-teaching booking" if purpose == "book" else "open your micro-teaching booking"
+    sent = send_message(email, f"{code} is your OPELSS verification code",
+                        preheader=f"Your code is {code}. It expires in {ttl} minutes.",
+                        heading="Your verification code",
+                        intro=[f"Use this code to {what}:"],
+                        code=code,
+                        code_note=f"The code expires in {ttl} minutes and can only be used once.",
+                        outro=["If you didn't ask for this code, you can ignore this e-mail. Never share the code "
+                               "with anyone."])
     if not sent:
         db.session.delete(otp)  # no code went out: don't block a retry with the one-minute wait
         db.session.commit()

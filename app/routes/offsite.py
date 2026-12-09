@@ -17,7 +17,7 @@ from app.extensions import db
 from app.models import OffsiteRequest, User, AuditLog
 from app.models.choices import OFFSITE_REASONS, OFFSITE_STATUSES, OFFSITE_MAX_DAYS, label, values
 from app.services import offsite as offsite_service
-from app.services.mailer import send_email
+from app.services.emails import send_message
 from app.utils.helpers import (clean, parse_date, paginate, save_upload, make_reference, upload_root,
                                DOCUMENT_EXTENSIONS)
 from app.utils.security import permission_required
@@ -85,43 +85,69 @@ def _approvers_for(req):
             and (u.sees_all_sites or (req.site_id is not None and u.site_id == req.site_id))]
 
 
+def _request_details(req, with_person=False):
+    rows = [("Reference", req.reference)]
+    if with_person:
+        rows.append(("Staff member", req.user.full_name))
+        if req.site is not None:
+            rows.append(("Site", req.site.name))
+    rows += [("When", f"{_period(req)} ({req.days} day{'s' if req.days != 1 else ''})"),
+             ("Reason", label(OFFSITE_REASONS, req.reason)),
+             ("Where", req.destination)]
+    if with_person:
+        rows.append(("Details", req.details))
+        if req.attachment:
+            rows.append(("Attachment", req.attachment_name or "Yes (open the request to view it)"))
+    return rows
+
+
 def _notify_approvers(req):
     link = url_for("offsite.view", req_id=req.id, _external=True)
-    body = "\n".join([
-        f"{req.user.full_name} asked to work off-site.", "",
-        f"Reference: {req.reference}",
-        f"When: {_period(req)} ({req.days} day{'s' if req.days != 1 else ''})",
-        f"Reason: {label(OFFSITE_REASONS, req.reason)}",
-        f"Where: {req.destination}", "",
-        req.details, "",
-        f"Approve or decline it here: {link}",
-    ])
+    subject = f"Off-site request to review: {req.user.full_name} - {req.reference}"
     for u in _approvers_for(req):
-        send_email(u.primary_email, f"Off-site request to review: {req.user.full_name} ({req.reference})", body)
+        send_message(u.primary_email, subject,
+                     preheader=f"{req.user.full_name} asked to work off-site {_period(req)}.",
+                     heading="An off-site request needs your decision",
+                     greeting=f"Hello {u.full_name}," if u.full_name else None,
+                     intro=[f"{req.user.full_name} asked to work away from their site. Please approve or decline it."],
+                     details=_request_details(req, with_person=True),
+                     callout="Until it is approved, the normal location and clock-out time checks apply.",
+                     tone="info",
+                     button=("Review the request", link))
 
 
 def _notify_requester(req, what):
     if not req.user.primary_email:
         return
     link = url_for("offsite.view", req_id=req.id, _external=True)
-    lines = [f"Dear {req.user.full_name},", ""]
+    by = current_user.full_name
+    note = req.review_note if what in ("approved", "declined") else req.close_note
+    details = _request_details(req) + [("Note", note)]
     if what == "approved":
-        lines += [f"Your off-site request {req.reference} for {_period(req)} was approved by {current_user.full_name}.",
-                  "During that period you can log in and clock in / out from where you are, and clock out at any time.",
-                  "After the period, the normal location and clock-out time checks apply again."]
+        heading, subject_word, tone = "Your off-site request was approved", "approved", "success"
+        intro = [f"{by} approved your off-site request."]
+        callout = ("During this period you can log in and clock in / out from where you are, and clock out at any "
+                   "time. After the period, the normal location and clock-out time checks apply again.")
     elif what == "declined":
-        lines += [f"Your off-site request {req.reference} for {_period(req)} was declined by {current_user.full_name}."]
+        heading, subject_word, tone = "Your off-site request was declined", "declined", "danger"
+        intro = [f"{by} declined your off-site request."]
+        callout = "The normal location and clock-out time checks still apply. See the note for the reason."
     elif what == "ended":
-        lines += [f"Your off-site period {req.reference} was ended early by {current_user.full_name}. "
-                  "Today is still covered; from tomorrow the normal location and clock-out time checks apply."]
+        heading, subject_word, tone = "Your off-site period was ended early", "ended", "warning"
+        intro = [f"{by} ended your off-site period early."]
+        callout = "Today is still covered. From tomorrow the normal location and clock-out time checks apply."
     elif what == "cancelled_by_approver":
-        lines += [f"Your off-site request {req.reference} for {_period(req)} was cancelled by {current_user.full_name}."]
-    if req.review_note and what in ("approved", "declined"):
-        lines += ["", f"Note: {req.review_note}"]
-    if req.close_note and what in ("ended", "cancelled_by_approver"):
-        lines += ["", f"Note: {req.close_note}"]
-    lines += ["", link]
-    send_email(req.user.primary_email, f"Off-site request {what.split('_')[0]} ({req.reference})", "\n".join(lines))
+        heading, subject_word, tone = "Your off-site request was cancelled", "cancelled", "warning"
+        intro = [f"{by} cancelled your approved off-site request before it started."]
+        callout = "The normal location and clock-out time checks apply on these days."
+    else:
+        return
+    send_message(req.user.primary_email, f"Off-site request {subject_word} - {req.reference}",
+                 preheader=f"{heading} ({_period(req)}).",
+                 heading=heading,
+                 greeting=f"Dear {req.user.full_name},",
+                 intro=intro, details=details, callout=callout, tone=tone,
+                 button=("View the request", link))
 
 
 # ------------------------------------------------------------------ lists

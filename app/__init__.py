@@ -144,10 +144,16 @@ def _register_cli(app):
     @click.argument("to")
     def test_email(to):
         """Send a test e-mail with the current MAIL_* settings."""
-        from .services.mailer import send_email
+        from .services.emails import send_message
         backend = app.config["MAIL_BACKEND"]
-        ok = send_email(to, "OPELSS test e-mail", f"This is a test from OPELSS (MAIL_BACKEND={backend}).\n"
-                                                  "If you can read this, e-mail is set up correctly.")
+        ok = send_message(to, "OPELSS test e-mail",
+                          heading="E-mail is working",
+                          intro=["This is a test message from OPELSS. If you can read this, e-mail is set up "
+                                 "correctly."],
+                          details=[("Mail backend", backend), ("Server", app.config.get("MAIL_SERVER") or "-"),
+                                   ("Sender", app.config.get("MAIL_DEFAULT_SENDER") or "-")],
+                          callout="Found this in Spam? Mark it 'Not spam' so OPELSS messages reach the inbox.",
+                          tone="success")
         click.echo(f"{'Sent' if ok else 'FAILED'} via {backend}" + ("" if ok else ": see the error above / in the log"))
         raise SystemExit(0 if ok else 1)
 

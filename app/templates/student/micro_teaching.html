@@ -5,29 +5,36 @@
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div>
     <h1 class="h3 page-title mb-1">Micro-teaching slots</h1>
-    <p class="text-muted mb-0">Choose a date and venue (centre or regional office). One booking per student.</p>
+    <p class="text-muted mb-0">Choose a lesson at a venue (centre or regional office) or online on Microsoft Teams. One booking per student.</p>
   </div>
   <a href="{{ url_for('student.manage_booking_start') }}" class="btn btn-outline-primary"><i class="fa-solid fa-calendar-check me-1"></i> Manage my booking</a>
 </div>
 <form class="card p-3 mb-3 filter-bar">
   <div class="row g-2">
-    <div class="col-md-4"><select name="province" class="form-select" onchange="this.form.submit()">{{ options(provinces, province, 'All provinces') }}</select></div>
-    <div class="col-md-6"><select name="site" class="form-select" onchange="this.form.submit()">{{ site_options(sites, site_id, 'All venues') }}</select></div>
+    <div class="col-md-3"><select name="mode" class="form-select" onchange="this.form.submit()">{{ options(choices.LESSON_MODES, mode, 'Online and at a venue') }}</select></div>
+    <div class="col-md-3"><select name="province" class="form-select" onchange="this.form.submit()">{{ options(provinces, province, 'All provinces') }}</select></div>
+    <div class="col-md-4"><select name="site" class="form-select" onchange="this.form.submit()">{{ site_options(sites, site_id, 'All venues / centres') }}</select></div>
     <div class="col-md-2"><a href="{{ url_for('student.micro_teaching') }}" class="btn btn-light w-100">Clear</a></div>
   </div>
 </form>
 <div class="card">
   <div class="table-responsive">
     <table class="table table-hover mb-0">
-      <thead><tr><th>Date</th><th>Time</th><th>Venue</th><th>Seats available</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th>Time</th><th>Where</th><th>Places available</th><th></th></tr></thead>
       <tbody>
       {% for s in slots %}
         <tr>
           <td class="fw-semibold">{{ s.date.strftime('%a %d %b %Y') }}</td>
           <td>{{ s.start_time|t }} – {{ s.end_time|t }}</td>
-          <td>{{ s.site.name }}
+          <td>{% if s.is_online %}
+            <span class="badge text-bg-info"><i class="fa-solid fa-video me-1"></i>Online · Microsoft Teams</span>
+            <div class="small text-muted">Run by {{ s.site.name }} · join from anywhere. The link is sent when you book.</div>
+            {% else %}
+            <span class="badge text-bg-light border mb-1"><i class="fa-solid fa-building me-1"></i>At the venue</span>
+            <div>{{ s.site.name }}</div>
             {% if s.site.physical_address %}<div class="small"><i class="fa-solid fa-location-dot text-success me-1"></i>{{ s.site.physical_address }}</div>{% endif %}
-            <div class="small text-muted">{{ label(choices.PROVINCES, s.site.province) }}{% if s.notes %} · {{ s.notes }}{% endif %}</div></td>
+            <div class="small text-muted">{{ label(choices.PROVINCES, s.site.province) }}{% if s.notes %} · {{ s.notes }}{% endif %}</div>
+            {% endif %}</td>
           <td>{% if s.seats_available %}<span class="badge text-bg-success">{{ s.seats_available }} of {{ s.capacity }}</span>{% else %}<span class="badge text-bg-danger">Full</span>{% endif %}</td>
           <td class="text-end">{% if s.seats_available %}<a href="{{ url_for('student.book_slot', slot_id=s.id) }}" class="btn btn-sm btn-success">Book</a>{% endif %}</td>
         </tr>

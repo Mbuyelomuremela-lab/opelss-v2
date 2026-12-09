@@ -139,6 +139,12 @@ BOOKING_STATUSES = [
 ]
 MAX_RESCHEDULES_AFTER_ABSENCE = 3
 
+# how a micro-teaching lesson is delivered
+LESSON_MODES = [
+    ("physical", "At the venue"),
+    ("online", "Online (Microsoft Teams)"),
+]
+
 # ---------------------------------------------------------------- enquiries
 ENQUIRY_CATEGORIES = [
     ("registration", "Registration"),

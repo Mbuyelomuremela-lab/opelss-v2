@@ -16,7 +16,9 @@
         <dt class="col-5">E-mail</dt><dd class="col-7">{{ b.email }}</dd>
         <dt class="col-5">Phone</dt><dd class="col-7">{{ b.phone or '—' }}</dd>
         <dt class="col-5">Module</dt><dd class="col-7">{{ b.module_code or '—' }}</dd>
-        <dt class="col-5">Venue</dt><dd class="col-7">{{ b.slot.site.name if b.slot else '—' }}</dd>
+        <dt class="col-5">Delivery</dt><dd class="col-7">{{ b.slot.mode_label if b.slot else '—' }}</dd>
+        <dt class="col-5">{{ 'Run by' if b.slot and b.slot.is_online else 'Venue' }}</dt><dd class="col-7">{{ b.slot.site.name if b.slot else '—' }}</dd>
+        {% if b.slot and b.slot.is_online %}<dt class="col-5">Teams link</dt><dd class="col-7 text-break">{% if b.slot.meeting_link %}<a href="{{ b.slot.meeting_link }}" target="_blank" rel="noopener noreferrer">Open meeting</a>{% else %}<span class="text-danger">Not added yet</span>{% endif %}</dd>{% endif %}
         <dt class="col-5">Lesson</dt><dd class="col-7">{% if b.slot %}<a href="{{ url_for('bookings.slot_view', slot_id=b.slot.id) }}">{{ b.slot.label }}</a>{% else %}—{% endif %}</dd>
         <dt class="col-5">Rebooking chances used</dt><dd class="col-7">{{ b.reschedule_count }} of {{ rules.total }} <span class="text-muted">({{ rules.chances }} + {{ rules.grace }} grace)</span>{% if b.on_grace %} <span class="badge text-bg-warning"><i class="fa-solid fa-star"></i> on grace</span>{% endif %}</dd>
         <dt class="col-5">Booked on</dt><dd class="col-7">{{ b.created_at|dt }}</dd>
@@ -41,7 +43,7 @@
       {% if slots %}
       <form method="post" action="{{ url_for('bookings.move', booking_id=b.id) }}" class="mb-3">{{ csrf() }}
         <select name="slot_id" class="form-select form-select-sm mb-2" required><option value="">Move to slot…</option>
-          {% for s in slots %}<option value="{{ s.id }}">{{ s.label }} · {{ s.site.name }} ({{ s.seats_available }})</option>{% endfor %}</select>
+          {% for s in slots %}<option value="{{ s.id }}">{{ s.label }} · {{ 'Online (Teams), ' if s.is_online }}{{ s.site.name }} ({{ s.seats_available }})</option>{% endfor %}</select>
         <input name="note" class="form-control form-control-sm mb-2" placeholder="Reason">
         <button class="btn btn-sm btn-primary">Move booking</button></form>
       {% endif %}

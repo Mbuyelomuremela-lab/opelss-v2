@@ -13,13 +13,13 @@ import secrets
 import uuid
 from datetime import datetime, timedelta
 
-from flask import current_app, request, session
+from flask import current_app, request, session, url_for
 from sqlalchemy import func, or_
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db
 from app.models import AuditLog, PasswordResetOTP, User
-from app.services.mailer import send_email
+from app.services.emails import send_message
 from app.services.sms import send_sms
 from app.utils.timeutil import now
 
@@ -141,11 +141,17 @@ def _issue(user, channel, dest):
     if channel == "sms":
         sent = send_sms(dest, f"OPELSS password reset code: {code}. It expires in {ttl} min. Never share this code.")
     else:
-        sent = send_email(dest, "OPELSS password reset code",
-                          f"Hello {user.full_name or ''},\n\nYour password reset code is {code}.\n"
-                          f"It expires in {ttl} minutes and can only be used once.\n\n"
-                          "If you did not ask to reset your password, ignore this message: your password stays the same. "
-                          "Never share this code with anyone, including OPELSS staff.")
+        sent = send_message(dest, f"{code} is your OPELSS password reset code",
+                            preheader=f"Your reset code is {code}. It expires in {ttl} minutes.",
+                            heading="Reset your password",
+                            greeting=f"Hello {user.full_name}," if user.full_name else None,
+                            intro=["Someone asked to reset the password of your OPELSS staff account. "
+                                   "Enter this code on the reset page:"],
+                            code=code,
+                            code_note=f"The code expires in {ttl} minutes and can only be used once.",
+                            callout="Never share this code with anyone, including OPELSS staff or administrators.",
+                            tone="warning",
+                            outro=["Didn't ask for this? Ignore this e-mail: your password stays the same."])
     if not sent:
         # the page still answers the same way (it must not reveal whether the account exists), but the dead code
         # is retired so the person can ask again straight away, and the failure is on record for the admins
@@ -223,6 +229,11 @@ def complete(user, new_password):
                             details=f"reset with a one-time code; ip={_client_ip()}"))
     db.session.commit()
     session.pop(SESSION_KEY, None)
-    send_email(user.primary_email, "Your OPELSS password was changed",
-               f"Hello {user.full_name or ''},\n\nThe password for your OPELSS account was just reset using a "
-               "one-time code.\nIf this wasn't you, contact your administrator immediately.")
+    send_message(user.primary_email, "Your OPELSS password was changed",
+                 preheader="The password of your OPELSS account was just changed.",
+                 heading="Your password was changed",
+                 greeting=f"Hello {user.full_name}," if user.full_name else None,
+                 intro=["The password of your OPELSS staff account was just reset using a one-time code."],
+                 details=[("When", now().strftime("%A, %d %B %Y at %H:%M")), ("Account", user.primary_email)],
+                 callout="If this wasn't you, contact your administrator immediately.", tone="danger",
+                 button=("Log in", url_for("auth.login", _external=True)))

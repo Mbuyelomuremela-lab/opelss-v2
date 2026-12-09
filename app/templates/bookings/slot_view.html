@@ -1,11 +1,11 @@
 {% extends "staff/layout.html" %}
-{% from "macros/ui.html" import csrf, badge, empty with context %}
+{% from "macros/ui.html" import csrf, badge, empty, lesson_mode with context %}
 {% block title %}Slot{% endblock %}
 {% block content %}
 <a href="{{ url_for('bookings.slots') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Slots</a>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
   <div><h1 class="h3 page-title mb-0">{{ slot.date.strftime('%A %d %B %Y') }}, {{ slot.start_time|t }} – {{ slot.end_time|t }}</h1>
-    <div class="text-muted">{{ slot.site.name }} · {{ slot.seats_taken }} booked of {{ slot.capacity }} · <strong>{{ slot.seats_available }}</strong> available{% if not slot.active %} · <span class="text-danger">closed</span>{% endif %}</div></div>
+    <div class="text-muted">{{ lesson_mode(slot) }} {{ ('Run by ' ~ slot.site.name) if slot.is_online else slot.site.name }} · {{ slot.seats_taken }} booked of {{ slot.capacity }} · <strong>{{ slot.seats_available }}</strong> available{% if not slot.active %} · <span class="text-danger">closed</span>{% endif %}</div></div>
   {% if can('bookings.manage_slots') %}
   <div class="d-flex gap-2">
     <a href="{{ url_for('bookings.slot_edit', slot_id=slot.id) }}" class="btn btn-primary"><i class="fa-solid fa-pen me-1"></i> Edit</a>
@@ -13,6 +13,19 @@
   </div>
   {% endif %}
 </div>
+{% if slot.is_online %}
+<div class="card p-3 mb-3 small">
+  {% if slot.meeting_link %}
+  <div class="d-flex flex-wrap align-items-center gap-2"><i class="fa-solid fa-video text-info"></i><strong>Teams link:</strong>
+    <a href="{{ slot.meeting_link }}" target="_blank" rel="noopener noreferrer" class="text-break">{{ slot.meeting_link }}</a></div>
+  {% else %}
+  <div class="text-danger"><i class="fa-solid fa-link-slash me-1"></i> No Teams link yet. {% if can('bookings.manage_slots') %}<a href="{{ url_for('bookings.slot_edit', slot_id=slot.id) }}">Add it</a>: booked students are e-mailed the link when you do.{% endif %}</div>
+  {% endif %}
+  {% if slot.notes %}<div class="text-muted mt-1">{{ slot.notes }}</div>{% endif %}
+</div>
+{% elif slot.notes or slot.site.physical_address %}
+<div class="card p-3 mb-3 small"><div><i class="fa-solid fa-location-dot text-success me-1"></i>{{ slot.site.physical_address or 'No address recorded' }}</div>{% if slot.notes %}<div class="text-muted mt-1">{{ slot.notes }}</div>{% endif %}</div>
+{% endif %}
 {% set unmarked = bookings|selectattr('status', 'equalto', 'awaiting')|list %}
 {% if unmarked and slot.date <= now().date() and can('bookings.mark') %}<div class="alert alert-warning small"><i class="fa-solid fa-bell me-1"></i> {{ unmarked|length }} student{{ 's' if unmarked|length != 1 }} on this lesson still need{{ '' if unmarked|length != 1 else 's' }} to be marked attended or absent.</div>{% endif %}
 <div class="card"><div class="table-responsive">

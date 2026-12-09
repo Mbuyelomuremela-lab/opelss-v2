@@ -4,27 +4,48 @@
 {% block content %}
 <a href="{{ url_for('bookings.slots') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Slots</a>
 <h1 class="h3 page-title mt-2 mb-3">{{ 'Edit slot' if slot else 'Create micro-teaching slot' }}</h1>
+{% set mode = form.get('mode') or 'physical' %}
 <form method="post" class="card p-4" style="max-width:760px">
   {{ csrf() }}
   <div class="row g-3">
-    <div class="col-12"><label class="form-label">Venue (centre or regional office) *</label>
+    <div class="col-12">
+      <label class="form-label d-block">How is the lesson delivered? *</label>
+      <div class="btn-group w-100" role="group" aria-label="Delivery mode">
+        <input type="radio" class="btn-check" name="mode" id="mode-physical" value="physical" {% if mode == 'physical' %}checked{% endif %}>
+        <label class="btn btn-outline-primary" for="mode-physical"><i class="fa-solid fa-building me-1"></i> At the venue</label>
+        <input type="radio" class="btn-check" name="mode" id="mode-online" value="online" {% if mode == 'online' %}checked{% endif %}>
+        <label class="btn btn-outline-primary" for="mode-online"><i class="fa-solid fa-video me-1"></i> Online (Microsoft Teams)</label>
+      </div>
+    </div>
+    <div class="col-12"><label class="form-label" id="venueLabel">Venue (centre or regional office) *</label>
       <select name="site_id" id="venue" class="form-select" required>
         <option value="">Choose</option>
         {% for s in sites %}<option value="{{ s.id }}" data-address="{{ s.physical_address or '' }}" {% if form.get('site_id')|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
-      </select></div>
-    <div class="col-12">
+      </select>
+      <div class="form-text" id="venueHelp"></div></div>
+    <div class="col-12" data-mode="physical">
       <label class="form-label">Venue address <span class="small text-muted fw-normal">(shown to students)</span></label>
       <div id="venueAddress" class="form-control bg-light" style="min-height:2.4rem"></div>
       <div class="form-text" id="venueAddressHint">Comes from the site's physical address under Sites &amp; regions.</div>
     </div>
+    <div class="col-12" data-mode="online">
+      <label class="form-label" for="meeting_link">Microsoft Teams meeting link</label>
+      <input type="url" name="meeting_link" id="meeting_link" class="form-control" maxlength="500" value="{{ form.get('meeting_link', '') }}" placeholder="https://teams.microsoft.com/l/meetup-join/...">
+      <div class="form-text">Only students booked on this slot see the link: on their booking page and in their confirmation e-mail.
+        You can add it later; when you do, booked students are e-mailed the link.</div>
+    </div>
     <div class="col-md-4"><label class="form-label">Date *</label><input type="date" name="date" class="form-control" value="{{ form.get('date', '') }}" required></div>
     <div class="col-md-4"><label class="form-label">Start *</label><input type="time" name="start_time" class="form-control" value="{{ form.get('start_time', '') }}" required></div>
     <div class="col-md-4"><label class="form-label">End *</label><input type="time" name="end_time" class="form-control" value="{{ form.get('end_time', '') }}" required></div>
-    <div class="col-md-4"><label class="form-label">Seats *</label><input type="number" min="1" name="capacity" class="form-control" value="{{ form.get('capacity', 10) }}" required></div>
+    <div class="col-md-4"><label class="form-label" id="seatsLabel">Seats *</label><input type="number" min="1" name="capacity" class="form-control" value="{{ form.get('capacity', 10) }}" required></div>
     {% if slot %}
     <div class="col-md-4"><label class="form-label">Status</label><select name="active" class="form-select"><option value="1" {% if form.get('active') == '1' %}selected{% endif %}>Open for booking</option><option value="0" {% if form.get('active') == '0' %}selected{% endif %}>Closed / hidden</option></select></div>
     {% endif %}
-    <div class="col-12"><label class="form-label">Directions / notes for students</label><input name="notes" class="form-control" maxlength="255" value="{{ form.get('notes', '') }}" placeholder="e.g. Room 3, first floor; parking at the back gate; bring your lesson plan"></div>
+    <div class="col-12"><label class="form-label" id="notesLabel">Directions / notes for students</label><input name="notes" id="notes" class="form-control" maxlength="255" value="{{ form.get('notes', '') }}"></div>
+    {% if slot and slot.bookings|selectattr('status', 'equalto', 'awaiting')|list %}
+    <div class="col-12"><div class="alert alert-info small mb-0"><i class="fa-solid fa-envelope me-1"></i>
+      Students are booked on this slot. If you change the delivery mode, Teams link, venue, date, time or notes, they are e-mailed the new details.</div></div>
+    {% endif %}
   </div>
   <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button></div>
 </form>
@@ -33,15 +54,32 @@
 <script>
 (function () {
   const sel = document.getElementById('venue'), box = document.getElementById('venueAddress'), hint = document.getElementById('venueAddressHint');
+  const radios = document.querySelectorAll('input[name="mode"]');
+  const text = {
+    physical: {venue: 'Venue (centre or regional office) *', help: '', seats: 'Seats *',
+               notes: 'Directions / notes for students', ph: 'e.g. Room 3, first floor; parking at the back gate; bring your lesson plan'},
+    online: {venue: 'Run by (centre or regional office) *', help: 'The centre whose staff host the Teams meeting and mark attendance. Its address is not shown to students.',
+             seats: 'Places *', notes: 'Notes for students', ph: 'e.g. Meeting ID and passcode; join 10 minutes early with your camera on'},
+  };
+  function mode() { const r = document.querySelector('input[name="mode"]:checked'); return r ? r.value : 'physical'; }
   function sync() {
+    const m = mode(), t = text[m];
+    document.querySelectorAll('[data-mode]').forEach(el => el.classList.toggle('d-none', el.dataset.mode !== m));
+    document.getElementById('venueLabel').textContent = t.venue;
+    document.getElementById('venueHelp').textContent = t.help;
+    document.getElementById('seatsLabel').textContent = t.seats;
+    document.getElementById('notesLabel').textContent = t.notes;
+    document.getElementById('notes').placeholder = t.ph;
     const opt = sel.selectedOptions[0], addr = opt ? opt.dataset.address : '';
     box.textContent = sel.value ? (addr || 'No address recorded for this venue') : '';
     box.classList.toggle('text-danger', !!sel.value && !addr);
     hint.textContent = sel.value && !addr
-      ? 'Students need the address to find the venue: ask someone with "Manage sites" to add it under Sites & regions first.'
+      ? 'Students need the address to find the venue: ask someone with "Manage sites" to add it under Sites & regions first, or make this an online lesson.'
       : "Comes from the site's physical address under Sites & regions.";
   }
-  sel.addEventListener('change', sync); sync();
+  sel.addEventListener('change', sync);
+  radios.forEach(r => r.addEventListener('change', sync));
+  sync();
 })();
 </script>
 {% endblock %}

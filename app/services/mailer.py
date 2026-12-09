@@ -27,7 +27,7 @@ def _log_console(to, subject, body):
     print(f"\n{banner}\nEMAIL to: {to}\nSubject: {subject}\n\n{body}\n{banner}\n", flush=True)
 
 
-def _build(cfg, to, subject, body):
+def _build(cfg, to, subject, body, html=None):
     sender = cfg.get("MAIL_DEFAULT_SENDER") or cfg.get("MAIL_USERNAME")
     if not sender:
         raise ValueError("MAIL_DEFAULT_SENDER is not set")
@@ -42,6 +42,8 @@ def _build(cfg, to, subject, body):
     msg["Message-ID"] = make_msgid(domain=domain)
     footer = "\n\n--\nOPELSS · UNISA College of Education\nThis is an automated message."
     msg.set_content(body + footer)
+    if html:
+        msg.add_alternative(html, subtype="html")  # mail apps show this; the text part is the fallback
     return msg
 
 
@@ -65,8 +67,9 @@ def _send_smtp(cfg, msg):
         server.send_message(msg)
 
 
-def send_email(to, subject, body):
-    """Send a plain-text e-mail. Returns True when it was handed over, False when it failed."""
+def send_email(to, subject, body, html=None):
+    """Send an e-mail: plain text, plus an HTML version when given (see app/services/emails.py).
+    Returns True when it was handed over, False when it failed."""
     cfg = current_app.config
     backend = (cfg.get("MAIL_BACKEND") or "console").lower()
     if not to:
@@ -81,7 +84,7 @@ def send_email(to, subject, body):
     try:
         if backend != "smtp":
             raise ValueError(f"Unknown MAIL_BACKEND '{backend}' (use console or smtp)")
-        _send_smtp(cfg, _build(cfg, to, subject, body))
+        _send_smtp(cfg, _build(cfg, to, subject, body, html))
         current_app.logger.info("E-mail sent to %s: %s", to, subject)
         return True
     except Exception:  # noqa: BLE001 - any SMTP / network / config error must not break the request

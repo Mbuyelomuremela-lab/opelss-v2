@@ -1,5 +1,5 @@
 {% extends "staff/layout.html" %}
-{% from "macros/ui.html" import csrf, badge, options, site_options, pagination, empty with context %}
+{% from "macros/ui.html" import csrf, badge, options, site_options, pagination, empty, lesson_mode with context %}
 {% block title %}Student bookings{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -22,7 +22,8 @@
   <div class="row g-2">
     <div class="col-lg-3"><input name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="Name, student no., e-mail, ref"></div>
     <div class="col-6 col-lg-2"><select name="status" class="form-select">{{ options(choices.BOOKING_STATUSES, args.get('status'), 'Any status') }}</select></div>
-    <div class="col-6 col-lg-3"><select name="site" class="form-select">{{ site_options(sites, args.get('site'), 'All venues') }}</select></div>
+    <div class="col-6 col-lg-2"><select name="site" class="form-select">{{ site_options(sites, args.get('site'), 'All venues') }}</select></div>
+    <div class="col-6 col-lg-1"><select name="mode" class="form-select" title="Delivery">{{ options(choices.LESSON_MODES, args.get('mode'), 'Any') }}</select></div>
     <div class="col-6 col-lg-1"><input type="date" name="from" value="{{ args.get('from', '') }}" class="form-control" title="Lesson from"></div>
     <div class="col-6 col-lg-1"><input type="date" name="to" value="{{ args.get('to', '') }}" class="form-control" title="Lesson to"></div>
     <div class="col-6 col-lg-1"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="rescheduled" value="1" id="rs" {% if args.get('rescheduled') %}checked{% endif %}><label class="form-check-label small" for="rs">Rescheduled</label></div></div>
@@ -31,12 +32,12 @@
 </form>
 <div class="card"><div class="table-responsive">
   <table class="table table-hover mb-0 align-middle">
-    <thead><tr><th>Student</th><th>Venue & date</th><th>Status</th><th>Chances used</th><th class="text-end">Mark</th></tr></thead>
+    <thead><tr><th>Student</th><th>Lesson</th><th>Status</th><th>Chances used</th><th class="text-end">Mark</th></tr></thead>
     <tbody>
     {% for b in page.items %}
       <tr>
         <td><a href="{{ url_for('bookings.booking_view', booking_id=b.id) }}" class="fw-semibold">{{ b.full_name }}</a><div class="small text-muted">{{ b.student_number }} · {{ b.reference }}</div></td>
-        <td class="small">{% if b.slot %}{{ b.slot.site.name }}<div class="text-muted">{{ b.slot.date.strftime('%a %d %b %Y') }} {{ b.slot.start_time|t }}</div>{% else %}—{% endif %}</td>
+        <td class="small">{% if b.slot %}{{ lesson_mode(b.slot, True) }} {{ b.slot.site.name }}<div class="text-muted">{{ b.slot.date.strftime('%a %d %b %Y') }} {{ b.slot.start_time|t }}</div>{% else %}—{% endif %}</td>
         <td>{{ badge(b.status, choices.BOOKING_STATUSES) }}</td>
         <td><span class="badge text-bg-{{ 'danger' if b.reschedule_count >= rules.total else ('warning' if b.reschedule_count else 'light') }}">{{ b.reschedule_count }} / {{ rules.total }}</span>{% if b.on_grace %} <span class="badge text-bg-warning" title="Booked with a grace chance"><i class="fa-solid fa-star"></i> grace</span>{% endif %}{% if b.needs_marking %} <span class="badge text-bg-danger" title="Lesson day reached, not marked yet"><i class="fa-solid fa-bell"></i></span>{% endif %}</td>
         <td class="text-end text-nowrap">

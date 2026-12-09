@@ -6,10 +6,12 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from app.extensions import db
 from app.models import (Site, Visitor, Enquiry, MicroTeachingSlot, MicroTeachingBooking,
                         MicroTeachingBookingHistory)
-from app.models.choices import VISITOR_TYPES, VISIT_PURPOSES, PROVINCES, values
+from sqlalchemy import or_
+
+from app.models.choices import VISITOR_TYPES, VISIT_PURPOSES, PROVINCES, LESSON_MODES, values
 from app.services import otp as otp_service
 from app.services.booking_rules import describe as describe_chance
-from app.services.mailer import send_email
+from app.services.emails import send_message
 from app.utils.helpers import clean, parse_uuid, make_reference
 from app.utils.timeutil import now, today
 
@@ -32,49 +34,136 @@ def log_booking(booking, action, details=None, actor="student"):
     slot = booking.slot
     db.session.add(MicroTeachingBookingHistory(
         booking=booking, action=action, details=details, actor=actor,
-        slot_label=slot.label if slot else None, site_name=slot.site.name if slot and slot.site else None))
+        slot_label=slot.label if slot else None, site_name=(slot.place[:150] if slot and slot.site else None)))
 
 
-def notify_booking(booking, event):
-    """E-mail the student about their booking. event: confirmed, changed, cancelled or absent."""
+def _plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def lesson_details(booking):
+    """The rows that describe a booking's lesson, for e-mails."""
+    slot = booking.slot
+    rows = [("Reference", booking.reference), ("Student number", booking.student_number)]
+    if booking.module_code:
+        rows.append(("Module", booking.module_code))
+    if slot is not None:
+        rows += [("Date", f"{slot.date:%A, %d %B %Y}"),
+                 ("Time", f"{slot.start_time:%H:%M} - {slot.end_time:%H:%M}")]
+        if slot.is_online:
+            rows += [("Delivery", "Online on Microsoft Teams"),
+                     ("Run by", slot.site.name if slot.site else None),
+                     ("Teams link", slot.meeting_link or "We'll e-mail it to you before the lesson."),
+                     ("Notes", slot.notes)]
+        else:
+            rows.append(("Delivery", "In person, at the venue"))
+            if slot.site is not None:
+                rows += [("Venue", slot.site.name), ("Address", slot.site.physical_address)]
+            rows.append(("Directions / notes", slot.notes))
+    return rows
+
+
+ONLINE_TIP = "Join a few minutes early from a quiet place, with your camera and microphone working."
+CHANGE_WORDS = {"site_id": "venue", "date": "date", "start_time": "time", "end_time": "time",
+                "mode": "delivery (online or at a venue)", "meeting_link": "Teams link", "notes": "notes"}
+
+
+def _join_words(words):
+    words = list(dict.fromkeys(words))  # keep order, drop repeats (start and end time are both 'time')
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def notify_booking(booking, event, changed=None):
+    """E-mail the student about their booking.
+    event: confirmed, changed (moved to another slot), updated (staff edited the slot: `changed` lists the
+    fields), cancelled or absent."""
     manage_url = url_for("student.manage_booking_start", _external=True)
     slot = booking.slot
-    where = (f"{slot.site.name}, {slot.date:%A %d %B %Y} {slot.start_time:%H:%M}-{slot.end_time:%H:%M}"
-             if slot and slot.site else "no slot")
-    venue = []
-    if slot and slot.site and slot.site.physical_address:
-        venue.append(f"Venue address: {slot.site.physical_address}")
-    if slot and slot.notes:
-        venue.append(f"Directions / notes: {slot.notes}")
-    lines = [f"Dear {booking.full_name},", ""]
+    online = slot is not None and slot.is_online
+    greeting = f"Dear {booking.full_name},"
+    manage_hint = ("Need to change or cancel? Use the manage link. You'll need your student number and this "
+                   "e-mail address, and we'll send you a code to confirm it's you.")
+    # online lesson with a link: joining is the main action, managing the booking the second one
+    if online and slot.meeting_link:
+        buttons = {"button": ("Join the Teams meeting", slot.meeting_link),
+                   "secondary": ("Manage my booking", manage_url)}
+    else:
+        buttons = {"button": ("Manage my booking", manage_url)}
+    where = "Teams link" if online else "venue"
     if event == "confirmed":
-        subject = f"Micro-teaching booking confirmed ({booking.reference})"
-        lines += [f"Your micro-teaching lesson is booked: {where}.", *venue, f"Reference: {booking.reference}"]
+        send_message(booking.email, f"Micro-teaching booking confirmed - {booking.reference}",
+                     preheader=("Your online micro-teaching lesson is booked." if online
+                                else "Your micro-teaching lesson is booked. Date, time and venue inside."),
+                     heading="Your micro-teaching lesson is booked",
+                     greeting=greeting,
+                     intro=["Thank you for booking. Here are the details of your lesson. Please keep this e-mail."],
+                     details=lesson_details(booking),
+                     callout=(ONLINE_TIP + " " + manage_hint) if online else manage_hint, tone="info",
+                     **buttons)
     elif event == "changed":
-        subject = f"Micro-teaching booking changed ({booking.reference})"
-        lines += [f"Your micro-teaching lesson is now: {where}.", *venue, f"Reference: {booking.reference}"]
+        send_message(booking.email, f"Micro-teaching booking changed - {booking.reference}",
+                     preheader=f"Your micro-teaching lesson has a new date, time or {where}.",
+                     heading="Your booking has changed",
+                     greeting=greeting,
+                     intro=["Your micro-teaching lesson has been moved. These are the new details:"],
+                     details=lesson_details(booking),
+                     callout=(f"Please use the new date, time and {where} shown above. " + manage_hint),
+                     tone="warning", **buttons)
+    elif event == "updated":
+        changed = changed or []
+        link_only = set(changed) <= {"meeting_link"} and online and slot.meeting_link
+        what = _join_words([CHANGE_WORDS.get(f, f) for f in changed]) if changed else "details"
+        send_message(booking.email,
+                     (f"Your Teams link is ready - {booking.reference}" if link_only
+                      else f"Micro-teaching lesson updated - {booking.reference}"),
+                     preheader=("Here is the Microsoft Teams link for your lesson." if link_only
+                                else f"The {what} of your micro-teaching lesson changed."),
+                     heading="Your Teams link is ready" if link_only else "Your lesson details were updated",
+                     greeting=greeting,
+                     intro=(["Here is the link to join your online micro-teaching lesson:"] if link_only
+                            else [f"The {what} of your micro-teaching lesson changed. These are the up-to-date "
+                                  "details:"]),
+                     details=lesson_details(booking),
+                     callout=(ONLINE_TIP if link_only
+                              else "Please check the details above, as they replace what we sent before. " + manage_hint),
+                     tone="info" if link_only else "warning", **buttons)
     elif event == "cancelled":
-        subject = f"Micro-teaching booking cancelled ({booking.reference})"
-        lines += ["Your micro-teaching booking was cancelled. You can book a new slot at any time."]
+        send_message(booking.email, f"Micro-teaching booking cancelled - {booking.reference}",
+                     preheader="Your micro-teaching booking was cancelled.",
+                     heading="Your booking was cancelled",
+                     greeting=greeting,
+                     intro=["Your micro-teaching booking has been cancelled. This was the lesson:"],
+                     details=lesson_details(booking),
+                     callout="You can book a new slot at any time.", tone="info",
+                     button=("Book a new slot", url_for("student.micro_teaching", _external=True)))
     elif event == "absent":
         left, r = booking.reschedules_left, booking.rules
-        subject = f"You missed your micro-teaching lesson ({booking.reference})"
-        lines += [f"You were marked absent for your micro-teaching lesson ({where})."]
         if booking.next_is_grace:
-            lines += [f"You have used all {r['chances']} regular rebooking chances. You have {left} final grace "
-                      f"chance{'s' if left != 1 else ''} left: please make sure you attend your next lesson."]
+            callout, tone = (f"You have used all {r['chances']} regular rebooking chances. You have "
+                             f"{_plural(left, 'final grace chance')} left, so please make sure you attend your next "
+                             "lesson."), "danger"
         elif left:
-            lines += [f"You can book a new date and venue. You have {booking.regular_left} of {r['chances']} "
-                      f"rebooking chances left" + (f", plus {r['grace']} final grace chance{'s' if r['grace'] != 1 else ''}." if r["grace"] else ".")]
+            extra = f", plus {_plural(r['grace'], 'final grace chance')}" if r["grace"] else ""
+            callout, tone = (f"You can choose a new date and venue. You have {booking.regular_left} of "
+                             f"{r['chances']} rebooking chances left{extra}."), "warning"
         else:
-            lines += ["You have used all your rebooking chances. Contact your nearest support hub for help."]
+            callout, tone = ("You have used all your rebooking chances. Please contact your nearest support hub "
+                             "for help."), "danger"
+        steps = None
         if left:
-            lines += ["To rebook, open the link below, enter your student number and this e-mail address, "
-                      "confirm the code we send you, then choose a new slot under 'Choose a new date / venue'."]
-    else:
-        return
-    lines += ["", f"Manage your booking: {manage_url}"]
-    send_email(booking.email, subject, "\n".join(lines))
+            steps = ["Click the button below.",
+                     "Enter your student number and this e-mail address.",
+                     "Type the 6-digit code we e-mail you.",
+                     "Click 'Choose a new date / venue' and pick a slot."]
+        send_message(booking.email, f"You missed your micro-teaching lesson - {booking.reference}",
+                     preheader="You were marked absent. Here's how to book a new date.",
+                     heading="You missed your micro-teaching lesson",
+                     greeting=greeting,
+                     intro=["You were marked absent for this lesson:"],
+                     details=lesson_details(booking),
+                     callout=callout, tone=tone,
+                     steps=steps,
+                     button=("Choose a new date" if left else "View my booking", manage_url))
 
 
 @student_bp.route("/")
@@ -141,15 +230,19 @@ def register_visit():
 def micro_teaching():
     province = request.args.get("province") or None
     site_id = parse_uuid(request.args.get("site"))
+    mode = request.args.get("mode") if request.args.get("mode") in values(LESSON_MODES) else None
     q = (MicroTeachingSlot.query.join(Site)
          .filter(MicroTeachingSlot.active.is_(True), MicroTeachingSlot.date >= today(), Site.active.is_(True)))
+    if mode:
+        q = q.filter(MicroTeachingSlot.mode == mode)
     if province:
-        q = q.filter(Site.province == province)
+        # online lessons can be joined from anywhere, so they stay in the list whatever the province
+        q = q.filter(or_(MicroTeachingSlot.mode == "online", Site.province == province))
     if site_id:
         q = q.filter(MicroTeachingSlot.site_id == site_id)
     slots = q.order_by(MicroTeachingSlot.date, MicroTeachingSlot.start_time).all()
     return render_template("student/micro_teaching.html", slots=slots, sites=_sites(True),
-                           provinces=PROVINCES, province=province, site_id=site_id)
+                           provinces=PROVINCES, province=province, site_id=site_id, mode=mode)
 
 
 def _validate_booking_form(form):

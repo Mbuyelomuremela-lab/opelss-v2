@@ -36,7 +36,7 @@ The app has two sides:
 | --- | --- |
 | Track an enquiry | Look up an escalated enquiry and see its full, time-stamped status timeline. |
 | Visitor register | Sign the visitor register when visiting a support hub, lab or regional office. |
-| Micro-teaching slots | Browse available micro-teaching dates and venues with seats remaining. |
+| Micro-teaching slots | Browse available micro-teaching lessons, at a venue or online on Microsoft Teams, with places remaining. |
 | Book / change / cancel | Book a micro-teaching slot, then change or cancel it. Every action is confirmed with a one-time PIN sent by e-mail. |
 
 ### Staff site (login required)
@@ -48,14 +48,15 @@ The app has two sides:
 | Facility faults | Report non-functional assets and facility problems and track them to resolution. |
 | Asset requests | Request to take an available asset out of the office; approval puts it *on loan* until returned. |
 | Visitors | View and manage the visitor register for labs, hubs and regional offices. |
-| Micro-teaching | Create slots, manage bookings, mark attendance (attended / absent), grant extra reschedule chances. |
+| Micro-teaching | Create slots (at a venue, or online with a Microsoft Teams link), manage bookings, mark attendance (attended / absent), grant extra reschedule chances. |
 | Enquiries | Log enquiries at a hub, escalate to HQ, assign, and move them through their status timeline. |
 | Events & campaigns | Plan events, submit for approval, approve / decline with comments, run and complete them; book equipment for events. |
 | Tasks | Assign tasks to staff and track their status. |
-| Attendance | Clock in / clock out (location-checked for site-based roles), early clock-out reasons, monthly timesheets as Excel / CSV. |
+| Attendance | Clock in / clock out (location-checked for site-based roles), early clock-out reasons, monthly timesheet as a PDF in the UNISA internship layout; managers can also export Excel. |
+| Off-site work | Staff ask for a period away from their site (workshop, training, event) with an optional attachment; an approver approves or declines it, and during the approved days the location and clock-out time checks are switched off. |
 | Reports & exports | Export assets, faults, asset requests, visitors, attendance, bookings, booking history, slots, enquiries, events and tasks to Excel (`.xlsx`) or CSV, filtered by site and date. |
 | Profile | Personal details, workplace, addresses, qualifications, profile picture and password change. |
-| Administration | Sites & hubs (with GPS point and login radius), roles & permissions, staff accounts (create, activate / deactivate, reset password), per-user permission grants, audit log. |
+| Administration | Sites & regions (HQ, centres and regional offices, with GPS point and login radius), roles & permissions, staff accounts (create, activate / deactivate), per-user permission grants, audit log. |
 
 ### Security
 
@@ -63,7 +64,8 @@ The app has two sides:
 - CSRF protection on every form.
 - Location (geofence) check on login and clock in / out for site-based roles.
 - Temporary passwords that must be changed on first login.
-- Session timeout after 30 minutes of inactivity; secure cookies in production.
+- Self-service password reset with a single-use, rate-limited code sent by e-mail (or SMS once a gateway is set up); administrators can't reset passwords.
+- Session timeout after 30 minutes of inactivity, with an on-screen warning a minute before; secure cookies in production.
 - Uploaded files are stored outside the static folder and only served to logged-in staff.
 
 ---
@@ -73,7 +75,8 @@ The app has two sides:
 - **Python 3.12+**, **Flask 3**
 - **PostgreSQL** via SQLAlchemy 2 and psycopg 3
 - Flask-Login, Flask-WTF (CSRF), Flask-Migrate (Alembic)
-- openpyxl for Excel exports
+- openpyxl for Excel exports, ReportLab for PDF timesheets
+- HTML e-mails over SMTP; SMS through SMSPortal, BulkSMS or Twilio
 - Bootstrap front end (Jinja2 templates)
 - Gunicorn + Docker / Docker Compose for deployment
 
@@ -89,9 +92,9 @@ opelss/
 │   ├── extensions.py        # db, migrate, login manager, csrf
 │   ├── models/              # SQLAlchemy models (users, sites, assets, bookings, events, ...)
 │   ├── routes/              # blueprints: student, auth, dashboard, assets, bookings, ...
-│   ├── services/            # permissions, exporter, mailer, OTP
+│   ├── services/            # permissions, mailer, e-mail layout, SMS, OTP, password reset, off-site, timesheet PDF
 │   ├── utils/               # helpers, security, time formatting
-│   ├── templates/           # Jinja2 templates
+│   ├── templates/           # Jinja2 templates (email/ holds the e-mail layout)
 │   └── static/              # css, js, images
 ├── migrations/              # Alembic migrations
 ├── instance/uploads/        # uploaded files (created at runtime, not committed)
@@ -260,12 +263,15 @@ All settings come from environment variables (loaded from `.env`). See [.env.exa
 | `MAIL_BACKEND` | no | `console` | `console` prints e-mails to the server log; `smtp` sends them. See [E-mail and SMS](#e-mail-and-sms). |
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USE_TLS`, `MAIL_USE_SSL` | for `smtp` | –, `587`, `true`, `false` | The SMTP server and how to connect to it. |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | for `smtp` | – | SMTP login. |
-| `MAIL_DEFAULT_SENDER`, `MAIL_REPLY_TO` | for `smtp` | – | From address (e.g. `OPELSS <noreply@yourdomain>`) and an optional Reply-To. |
+| `MAIL_DEFAULT_SENDER`, `MAIL_REPLY_TO` | for `smtp` | – | From address (e.g. `OPELSS <noreply@yourdomain>`) and an optional Reply-To (leave empty for no-reply). |
+| `MAIL_TIMEOUT` | no | `15` | Seconds to wait for the mail server. |
 | `MAIL_REDIRECT_TO` | no | – | Testing: every e-mail goes to this address instead. |
 | `SMS_BACKEND` | no | `console` | `console`, `smsportal`, `bulksms` or `twilio`. |
 | `SMS_USERNAME`, `SMS_PASSWORD`, `SMS_SENDER` | for a gateway | – | Gateway credentials and sender (see below). |
 | `SMS_COUNTRY_CODE` | no | `27` | Put in front of local numbers like `071 234 5678`. |
 | `SMS_REDIRECT_TO` | no | – | Testing: every SMS goes to this number instead. |
+| `TIMESHEET_PROGRAMME`, `TIMESHEET_DEPARTMENT`, `TIMESHEET_DIRECTORATE` | no | `UNISA INTERNSHIP PROGRAMME`, `OAU`, `HRD` | Header of the PDF timesheet. |
+| `YOUTUBE_CHANNEL_ID`, `YOUTUBE_CHANNEL_HANDLE` | no | TippyTube channel | Channel whose videos appear on the home page. |
 
 ---
 
@@ -286,7 +292,7 @@ Run with `flask <command>` locally, or `docker compose exec web flask <command>`
 
 ## First steps as admin
 
-1. **Sites & hubs**: add every support hub, lab, teacher centre and regional office. Set its GPS point (stand inside the building and press *Use my current location*) and the login radius (default 200 m).
+1. **Sites & regions**: create the regions, then add every centre (support hub / e-learning lab / teacher centre) and regional office under its region; HQ belongs to no region. Add the physical address of every site that holds in-person micro-teaching lessons. Set its GPS point (stand inside the building and press *Use my current location*) and the login radius (default 200 m).
 2. **Roles & permissions**: review the six default roles. Every action in the app is a permission. Give permissions to a role, or to one account on its *Staff accounts* page.
    - `scope.all_sites`: see every site's data (HQ). Without it, a user only sees their own site.
    - `permissions.grant`: hand out permissions the user holds themself. `permissions.delegate`: also hand out the right to grant.
@@ -299,10 +305,11 @@ Run with `flask <command>` locally, or `docker compose exec web flask <command>`
 | Area | Rule |
 | --- | --- |
 | Login | Roles with *login location check* (Intern: Support Hub / Lab / Centre) can only log in, clock in and clock out within their site's radius. Refused attempts are written to the audit log. |
-| Attendance | Clocking out before 15:45 needs a reason. Interns download their monthly timesheet (this or any earlier month) as a PDF; managers can also export Excel. |
+| Off-site work | Nobody approves their own request; approvers see their own site unless they have `scope.all_sites`. Requests start today or later, last at most 31 days and can't overlap. Ending early keeps today covered. Requests are never deleted, and every decision is in the audit log. |
+| Attendance | Clocking out before 15:45 needs a reason (not on approved off-site days). Interns download their monthly timesheet (this or any earlier month) as a PDF; managers can also export Excel. |
 | Assets | Records who created, last updated and verified each asset, with dates, photo, tag and serial number, plus a full history. Only roles with `assets.delete` (HQ by default) can delete. |
 | Asset requests | Only *available*, working assets can be requested. Approval puts the asset *on loan*. Equipment booked for an event is *booked* and can't be requested until it is returned. |
-| Micro-teaching | One booking per student number. After being marked absent, a student can choose a new date / venue 3 times; HQ (`bookings.override`) can grant extra chances. Every change is in the booking history. Lab interns only see bookings at their own site. |
+| Micro-teaching | One booking per student number. After being marked absent, a student can choose a new date / venue 3 times; HQ (`bookings.override`) can grant extra chances. Every change is in the booking history. Lab interns only see bookings at their own site. A lesson is held *at the venue* (the site's physical address is required and shown to students) or *online* on Microsoft Teams (run by a centre; the Teams link is shown only to booked students, on their booking page and in their e-mails). When staff change a booked slot's date, time, venue, delivery, Teams link or notes, the booked students are e-mailed the new details. |
 | Enquiries | Hub staff can edit or delete an enquiry only while it is *open*. Once HQ assigns it, it is locked. Each status change is time-stamped and kept in the timeline the student sees. |
 | Events | Plans go draft → awaiting approval → approved / declined (with a comment) → in progress → completed. |
 
@@ -343,7 +350,7 @@ docker compose up -d --build
 
 ## E-mail and SMS
 
-The app sends e-mail for student one-time PINs, booking confirmations and changes, password reset codes, and off-site request decisions, and SMS for password reset codes. With `MAIL_BACKEND=console` / `SMS_BACKEND=console` (the default) the messages are only printed in the server console; in Docker, read them with `docker compose logs -f web`.
+The app sends e-mail for student one-time PINs, booking confirmations and changes (including Teams links and slot updates), password reset codes, and off-site requests and decisions, and SMS for password reset codes. E-mails use one branded HTML layout (`app/templates/email/message.html`, built by `app/services/emails.py`) with a matching plain-text version. With `MAIL_BACKEND=console` / `SMS_BACKEND=console` (the default) the messages are only printed in the server console; in Docker, read them with `docker compose logs -f web`.
 
 **Real e-mail (SMTP).** Set `MAIL_BACKEND=smtp` and the server details in `.env`, then restart the app:
 

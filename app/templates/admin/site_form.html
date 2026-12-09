@@ -22,8 +22,8 @@
       {% else %}<div class="form-text">Regional offices and centres fall under a region.</div>{% endif %}</div>
     <div class="col-md-6" id="hqNote"><label class="form-label">Region</label><div class="form-control-plaintext small text-muted">Headquarters is not under any region.</div></div>
     <div class="col-md-6"><label class="form-label">Province</label><select name="province" class="form-select">{{ options(provinces, form.get('province'), '—') }}</select></div>
-    <div class="col-12"><label class="form-label">Physical address <span id="addrStar">*</span></label><input name="physical_address" class="form-control" value="{{ form.get('physical_address') or '' }}" placeholder="Street, suburb, town, postal code">
-      <div class="form-text">Students see this address on every micro-teaching slot held here.</div></div>
+    <div class="col-12"><label class="form-label">Physical address</label><input name="physical_address" class="form-control" value="{{ form.get('physical_address') or '' }}" placeholder="Street, suburb, town, postal code">
+      <div class="form-text">Students see this address on micro-teaching lessons held here in person. It must be filled in before an in-person lesson can be created here; online (Teams) lessons don't need it.</div></div>
     <div class="col-md-6"><label class="form-label">Contact number</label><input name="contact_number" class="form-control" value="{{ form.get('contact_number') or '' }}"></div>
     <div class="col-md-6"><label class="form-label">Contact e-mail</label><input type="email" name="contact_email" class="form-control" value="{{ form.get('contact_email') or '' }}"></div>
     </div></fieldset>
@@ -48,14 +48,13 @@
 <script>
 (function () {
   const type = document.getElementById('siteType'), region = document.getElementById('regionField'),
-        hq = document.getElementById('hqNote'), mt = document.getElementById('mt'), star = document.getElementById('addrStar');
+        hq = document.getElementById('hqNote');
   function sync() {
     const isHq = type.value === 'hq';
     region.style.display = isHq ? 'none' : '';
     hq.style.display = isHq ? '' : 'none';
-    star.style.display = mt.checked ? '' : 'none';
   }
-  type.addEventListener('change', sync); mt.addEventListener('change', sync); sync();
+  type.addEventListener('change', sync); sync();
 })();
 </script>
 {% endblock %}

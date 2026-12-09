@@ -335,8 +335,7 @@ def _apply_site(site, form, details=True, location=True):
             if region is None:
                 errors.append("Choose the region this " + ("regional office" if site_type == "regional_office" else "centre")
                               + " falls under.")
-        if form.get("hosts_micro_teaching") and not clean(form.get("physical_address")):
-            errors.append("Enter the physical address: students see it on the micro-teaching slots held here.")
+        # a physical address is checked when a lesson *at the venue* is created here (online lessons don't need one)
     if location:
         lat, lng = parse_float(form.get("latitude")), parse_float(form.get("longitude"))
         if (lat is None) != (lng is None):

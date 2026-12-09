@@ -1,11 +1,13 @@
 """Staff side of micro-teaching: slots, bookings and attendance marking."""
+from urllib.parse import urlparse
+
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
 from flask_login import current_user
 from sqlalchemy import func, or_
 
 from app.extensions import db
 from app.models import AuditLog, MicroTeachingSlot, MicroTeachingBooking, Site
-from app.models.choices import BOOKING_STATUSES, values
+from app.models.choices import BOOKING_STATUSES, LESSON_MODES, values
 from app.routes.student import log_booking, notify_booking
 from app.services import booking_rules
 from app.utils.helpers import paginate, clean, parse_uuid, parse_date, parse_time, parse_int
@@ -63,20 +65,40 @@ def slots():
     site_id = parse_uuid(args.get("site"))
     if site_id:
         q = q.filter(MicroTeachingSlot.site_id == site_id)
+    if args.get("mode") in values(LESSON_MODES):
+        q = q.filter(MicroTeachingSlot.mode == args["mode"])
     page = paginate(q.order_by(MicroTeachingSlot.date, MicroTeachingSlot.start_time),
                        page=args.get("page", 1, type=int), per_page=30)
     return render_template("bookings/slots.html", page=page, args=args, sites=_sites())
 
 
+def _clean_link(value):
+    """A meeting link must be a full https:// address."""
+    link = (value or "").strip()
+    if not link:
+        return None, None
+    parts = urlparse(link)
+    if parts.scheme != "https" or not parts.netloc or " " in link or len(link) > 500:
+        return None, "The Teams link must be a full web address starting with https://"
+    return link, None
+
+
 def _apply_slot(slot, form):
     errors = []
+    mode = form.get("mode") or "physical"
+    if mode not in values(LESSON_MODES):
+        errors.append("Choose how the lesson is delivered.")
+        mode = "physical"
     site_id = parse_uuid(form.get("site_id"))
     venues = {s.id: s for s in _sites()}
+    link, link_error = _clean_link(form.get("meeting_link"))
     if site_id not in venues:
-        errors.append("Choose a venue.")
-    elif not venues[site_id].physical_address:
+        errors.append("Choose the centre that runs this online lesson." if mode == "online" else "Choose a venue.")
+    elif mode == "physical" and not venues[site_id].physical_address:
         errors.append(f"{venues[site_id].name} has no physical address yet, and students need it to find the venue. "
-                      "Ask someone with 'Manage sites' to add it under Sites & regions.")
+                      "Ask someone with 'Manage sites' to add it under Sites & regions, or make it an online lesson.")
+    if mode == "online" and link_error:
+        errors.append(link_error)
     d, start, end = parse_date(form.get("date")), parse_time(form.get("start_time")), parse_time(form.get("end_time"))
     if not d:
         errors.append("Choose a date.")
@@ -94,8 +116,18 @@ def _apply_slot(slot, form):
     slot.site_id, slot.date, slot.start_time, slot.end_time = site_id, d, start, end
     slot.capacity = cap
     slot.notes = clean(form.get("notes"), 255)
+    slot.mode = mode
+    slot.meeting_link = link if mode == "online" else None
     slot.active = form.get("active", "1") == "1"
     return []
+
+
+# what students are told about a lesson: when any of these change, booked students are e-mailed
+STUDENT_FACING = ("site_id", "date", "start_time", "end_time", "mode", "meeting_link", "notes")
+
+
+def _snapshot(slot):
+    return {f: getattr(slot, f) for f in STUDENT_FACING}
 
 
 @bookings_bp.route("/slots/new", methods=["GET", "POST"])
@@ -124,10 +156,23 @@ def slot_edit(slot_id):
     slot = db.get_or_404(MicroTeachingSlot, slot_id)
     ensure_in_scope(slot.site_id)
     if request.method == "POST":
+        before = _snapshot(slot)
         errors = _apply_slot(slot, request.form)
         if not errors:
+            changed = [f for f, v in before.items() if getattr(slot, f) != v]
             db.session.commit()
-            flash("Slot updated.", "success")
+            told = 0
+            if changed:
+                for b in slot.bookings:
+                    if b.status == "awaiting":
+                        log_booking(b, "changed", "Lesson details updated by staff", actor=current_user.full_name)
+                        told += 1
+                db.session.commit()
+                for b in slot.bookings:
+                    if b.status == "awaiting":
+                        notify_booking(b, "updated", changed=changed)
+            flash("Slot updated." + (f" {told} booked student{'s were' if told != 1 else ' was'} e-mailed the new "
+                                     "details." if told else ""), "success")
             return redirect(url_for("bookings.slot_view", slot_id=slot.id))
         db.session.rollback()
         for e in errors:
@@ -135,7 +180,7 @@ def slot_edit(slot_id):
         return render_template("bookings/slot_form.html", slot=slot, form=request.form, sites=_sites()), 400
     form = {"site_id": str(slot.site_id), "date": slot.date.isoformat(), "start_time": slot.start_time.strftime("%H:%M"),
             "end_time": slot.end_time.strftime("%H:%M"), "capacity": slot.capacity, "notes": slot.notes or "",
-            "active": "1" if slot.active else "0"}
+            "active": "1" if slot.active else "0", "mode": slot.mode, "meeting_link": slot.meeting_link or ""}
     return render_template("bookings/slot_form.html", slot=slot, form=form, sites=_sites())
 
 
@@ -178,6 +223,8 @@ def filtered_bookings(args):
     site_id = parse_uuid(args.get("site"))
     if site_id:
         q = q.filter(MicroTeachingSlot.site_id == site_id)
+    if args.get("mode") in values(LESSON_MODES):
+        q = q.filter(MicroTeachingSlot.mode == args["mode"])
     if args.get("rescheduled"):
         q = q.filter(MicroTeachingBooking.reschedule_count > 0)
     if args.get("unmarked"):

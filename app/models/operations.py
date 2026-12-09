@@ -46,6 +46,10 @@ class MicroTeachingSlot(db.Model):
     end_time = db.Column(db.Time, nullable=False)
     capacity = db.Column(db.Integer, nullable=False, default=10)
     notes = db.Column(db.String(255))
+    # physical: at the site's address. online: on Microsoft Teams; the site is the centre that runs it
+    # (its staff manage the slot and mark attendance). The link is only shown to booked students.
+    mode = db.Column(db.String(20), nullable=False, default="physical", server_default="physical")
+    meeting_link = db.Column(db.String(500))
     active = db.Column(db.Boolean, default=True, nullable=False)
     created_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime, default=now)
@@ -53,6 +57,20 @@ class MicroTeachingSlot(db.Model):
     site = db.relationship("Site")
     created_by = db.relationship("User")
     bookings = db.relationship("MicroTeachingBooking", back_populates="slot")
+
+    @property
+    def is_online(self):
+        return self.mode == "online"
+
+    @property
+    def mode_label(self):
+        return "Online (Microsoft Teams)" if self.is_online else "At the venue"
+
+    @property
+    def place(self):
+        """Where the lesson happens, in a few words: the venue name, or 'Online (Teams)' and who runs it."""
+        site = self.site.name if self.site else ""
+        return f"Online (Microsoft Teams), run by {site}" if self.is_online else site
 
     @property
     def seats_taken(self):

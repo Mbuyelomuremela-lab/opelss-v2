@@ -117,12 +117,14 @@ def ds_bookings(start, end, site_id):
         q = q.filter(MicroTeachingSlot.date <= end)
     if site_id:
         q = q.filter(MicroTeachingSlot.site_id == site_id)
-    headers = ["Reference", "Student number", "Name", "E-mail", "Phone", "Module", "Venue", "Lesson date", "Time",
+    headers = ["Reference", "Student number", "Name", "E-mail", "Phone", "Module", "Delivery", "Venue / run by",
+               "Lesson date", "Time",
                "Status", "Reschedules after absence", "Marked by", "Marked at", "Booked at", "Staff note"]
     rows = []
     for b in q.order_by(MicroTeachingSlot.date).all():
         s = b.slot
         rows.append([b.reference, b.student_number, b.full_name, b.email, b.phone, b.module_code,
+                     ("Online (Teams)" if s.is_online else "At the venue") if s else "",
                      s.site.name if s else "", s.date if s else "",
                      f"{s.start_time:%H:%M}-{s.end_time:%H:%M}" if s else "", label(BOOKING_STATUSES, b.status),
                      b.reschedule_count, _name(b.marked_by), b.marked_at, b.created_at, b.staff_note])
@@ -150,10 +152,12 @@ def ds_slots(start, end, site_id):
         q = q.filter(MicroTeachingSlot.date <= end)
     if site_id:
         q = q.filter(MicroTeachingSlot.site_id == site_id)
-    headers = ["Date", "Start", "End", "Venue", "Seats", "Booked", "Available", "Attended", "Absent", "Active", "Notes"]
+    headers = ["Date", "Start", "End", "Delivery", "Venue / run by", "Teams link", "Seats", "Booked", "Available",
+               "Attended", "Absent", "Active", "Notes"]
     rows = []
     for s in q.order_by(MicroTeachingSlot.date, MicroTeachingSlot.start_time).all():
-        rows.append([s.date, s.start_time.strftime("%H:%M"), s.end_time.strftime("%H:%M"), _site(s), s.capacity,
+        rows.append([s.date, s.start_time.strftime("%H:%M"), s.end_time.strftime("%H:%M"),
+                     "Online (Teams)" if s.is_online else "At the venue", _site(s), s.meeting_link or "", s.capacity,
                      s.seats_taken, s.seats_available, sum(1 for b in s.bookings if b.status == "attended"),
                      sum(1 for b in s.bookings if b.status == "absent"), "Yes" if s.active else "No", s.notes])
     return headers, rows

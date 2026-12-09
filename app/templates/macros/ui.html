@@ -61,3 +61,7 @@
   <span class="stat-icon {{ colour }}"><i class="fa-solid {{ icon }}"></i></span>
 </div>
 {% endmacro %}
+
+{% macro lesson_mode(slot, short=False) -%}
+{% if slot and slot.is_online %}<span class="badge text-bg-info"><i class="fa-solid fa-video me-1"></i>{{ 'Online' if short else 'Online (Teams)' }}</span>{% elif slot %}<span class="badge text-bg-light border"><i class="fa-solid fa-building me-1"></i>{{ 'Venue' if short else 'At the venue' }}</span>{% endif %}
+{%- endmacro %}
