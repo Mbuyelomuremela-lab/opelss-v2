@@ -3,7 +3,7 @@ import re
 import secrets
 import string
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, session, current_app
 from flask_login import current_user
 from sqlalchemy import or_
 
@@ -87,6 +87,8 @@ def _apply_user(user, form, is_new):
     if role is not None and role.id != user.role_id and not _can_assign_role(role):
         errors.append(f"You can't assign the role '{role.name}': it has permissions you are not allowed to grant.")
     site = db.session.get(Site, parse_uuid(form.get("site_id"))) if form.get("site_id") else None
+    if not is_new and user.id == current_user.id and site != user.site:
+        errors.append("You can't change your own workplace. Ask another administrator to do it.")
     if role and role.requires_geofence and site is None:
         errors.append(f"'{role.name}' staff must be assigned to a site.")
     if errors:
@@ -177,22 +179,6 @@ def user_permissions(user_id):
     return redirect(url_for("admin.user_edit", user_id=user.id) + "#permissions")
 
 
-@admin_bp.route("/users/<uuid:user_id>/reset-password", methods=["POST"])
-@permission_required("users.edit")
-def user_reset_password(user_id):
-    user = db.get_or_404(User, user_id)
-    if not _can_manage_user(user) or user.id == current_user.id:
-        abort(403)
-    pwd = temp_password()
-    user.set_password(pwd)
-    user.must_change_password = True
-    audit("user.password_reset", user.primary_email)
-    db.session.commit()
-    session["new_password"] = {"email": user.primary_email, "password": pwd}
-    flash(f"Password reset for {user.full_name}. They must change it when they log in.", "success")
-    return redirect(url_for("admin.users"))
-
-
 @admin_bp.route("/users/<uuid:user_id>/toggle-active", methods=["POST"])
 @permission_required("users.deactivate")
 def user_toggle_active(user_id):
@@ -279,73 +265,94 @@ def role_delete(role_id):
 
 # ------------------------------------------------------------------ sites
 @admin_bp.route("/sites")
-@permission_required("sites.manage")
+@permission_required("sites.manage", "sites.location", any_of=True)
 def sites():
     sites = Site.query.order_by(Site.province, Site.name).all()
     return render_template("admin/sites.html", sites=sites)
 
 
-def _apply_site(site, form):
+def _apply_site(site, form, details=True, location=True):
+    """details: name, type, address, contacts (sites.manage). location: GPS point and radius (sites.location).
+    Fields the user may not change are left exactly as they are, whatever the form posts."""
     errors = []
-    name = clean(form.get("name"), 150)
-    if not name:
-        errors.append("Enter the site name.")
-    elif Site.query.filter(Site.name == name, Site.id != site.id).first():
-        errors.append("Another site already has that name.")
-    code = clean(form.get("code"), 20)
-    if code and Site.query.filter(Site.code == code.upper(), Site.id != site.id).first():
-        errors.append("Another site already uses that code.")
-    if form.get("site_type") not in values(SITE_TYPES):
-        errors.append("Choose a site type.")
-    lat, lng = parse_float(form.get("latitude")), parse_float(form.get("longitude"))
-    if (lat is None) != (lng is None):
-        errors.append("Enter both latitude and longitude, or neither.")
-    if lat is not None and not (-90 <= lat <= 90 and -180 <= lng <= 180):
-        errors.append("Coordinates are out of range.")
-    radius = parse_int(form.get("radius_m"), 200)
-    if radius is None or radius < 20 or radius > 5000:
-        errors.append("Radius must be between 20 and 5000 metres.")
+    if details:
+        name = clean(form.get("name"), 150)
+        if not name:
+            errors.append("Enter the site name.")
+        elif Site.query.filter(Site.name == name, Site.id != site.id).first():
+            errors.append("Another site already has that name.")
+        code = clean(form.get("code"), 20)
+        if code and Site.query.filter(Site.code == code.upper(), Site.id != site.id).first():
+            errors.append("Another site already uses that code.")
+        if form.get("site_type") not in values(SITE_TYPES):
+            errors.append("Choose a site type.")
+    if location:
+        lat, lng = parse_float(form.get("latitude")), parse_float(form.get("longitude"))
+        if (lat is None) != (lng is None):
+            errors.append("Enter both latitude and longitude, or neither.")
+        if lat is not None and lng is not None and not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            errors.append("Coordinates are out of range.")
+        radius = parse_int(form.get("radius_m"), 200)
+        if radius is None or radius < 20 or radius > 5000:
+            errors.append("Radius must be between 20 and 5000 metres.")
     if errors:
         return errors
-    site.name, site.code = name, code.upper() if code else None
-    site.site_type = form["site_type"]
-    site.province = form.get("province") or None
-    site.region = clean(form.get("region"), 100)
-    site.physical_address = clean(form.get("physical_address"), 255)
-    site.contact_number = clean(form.get("contact_number"), 20)
-    site.contact_email = clean(form.get("contact_email"), 150)
-    site.latitude, site.longitude, site.radius_m = lat, lng, radius
-    site.hosts_micro_teaching = bool(form.get("hosts_micro_teaching"))
-    site.active = bool(form.get("active"))
+    if details:
+        site.name, site.code = name, code.upper() if code else None
+        site.site_type = form["site_type"]
+        site.province = form.get("province") or None
+        site.region = clean(form.get("region"), 100)
+        site.physical_address = clean(form.get("physical_address"), 255)
+        site.contact_number = clean(form.get("contact_number"), 20)
+        site.contact_email = clean(form.get("contact_email"), 150)
+        site.hosts_micro_teaching = bool(form.get("hosts_micro_teaching"))
+        site.active = bool(form.get("active"))
+    if location:
+        site.latitude, site.longitude, site.radius_m = lat, lng, radius
+    elif site.radius_m is None:
+        site.radius_m = current_app.config["DEFAULT_GEOFENCE_RADIUS_M"]
     return []
+
+
+SITE_DETAIL_FIELDS = ("name", "code", "site_type", "province", "region", "physical_address",
+                      "contact_number", "contact_email", "hosts_micro_teaching", "active")
+SITE_LOCATION_FIELDS = ("latitude", "longitude", "radius_m")
 
 
 @admin_bp.route("/sites/new", methods=["GET", "POST"])
 @admin_bp.route("/sites/<uuid:site_id>", methods=["GET", "POST"])
-@permission_required("sites.manage")
+@permission_required("sites.manage", "sites.location", any_of=True)
 def site_edit(site_id=None):
+    can_details, can_location = current_user.can("sites.manage"), current_user.can("sites.location")
+    if site_id is None and not can_details:
+        abort(403)  # adding a site needs sites.manage
     site = db.get_or_404(Site, site_id) if site_id else Site()
+    ctx = dict(provinces=PROVINCES, types=SITE_TYPES, can_details=can_details, can_location=can_location)
     if request.method == "POST":
-        errors = _apply_site(site, request.form)
+        before = (site.latitude, site.longitude, site.radius_m)
+        errors = _apply_site(site, request.form, details=can_details, location=can_location)
         if not errors:
             if site_id is None:
                 db.session.add(site)
-            audit("site.saved", site.name, f"lat={site.latitude}, lng={site.longitude}, radius={site.radius_m}")
+            moved = before != (site.latitude, site.longitude, site.radius_m)
+            # the audit log is readable by permission granters, so coordinates are not written into it
+            audit("site.saved", site.name, "location (GPS / radius) changed" if moved else None)
             db.session.commit()
             flash("Site saved.", "success")
             return redirect(url_for("admin.sites"))
         db.session.rollback()
         for e in errors:
             flash(e, "danger")
-        return render_template("admin/site_form.html", site=site if site_id else None, form=request.form,
-                               provinces=PROVINCES, types=SITE_TYPES), 400
-    form = {c: getattr(site, c) for c in ("name", "code", "site_type", "province", "region", "physical_address",
-                                          "contact_number", "contact_email", "latitude", "longitude", "radius_m",
-                                          "hosts_micro_teaching", "active")} if site_id else \
-        {"site_type": "lab", "radius_m": 200, "hosts_micro_teaching": True, "active": True}
-    return render_template("admin/site_form.html", site=site if site_id else None, form=form,
-                           provinces=PROVINCES, types=SITE_TYPES)
-
+        form = dict(request.form)
+        if not can_location:
+            form = {k: v for k, v in form.items() if k not in SITE_LOCATION_FIELDS}
+        return render_template("admin/site_form.html", site=site if site_id else None, form=form, **ctx), 400
+    if site_id:
+        fields = SITE_DETAIL_FIELDS + (SITE_LOCATION_FIELDS if can_location else ())
+        form = {c: getattr(site, c) for c in fields}
+    else:
+        form = {"site_type": "lab", "radius_m": 200, "hosts_micro_teaching": True, "active": True}
+    return render_template("admin/site_form.html", site=site if site_id else None, form=form, **ctx)
 
 # ------------------------------------------------------------------ audit
 @admin_bp.route("/audit")

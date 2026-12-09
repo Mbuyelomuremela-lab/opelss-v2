@@ -9,6 +9,7 @@
   </div>
 </div>
 
+{% include "bookings/_mark_reminder.html" %}
 <div class="row g-3 mb-4">
   {% if 'attendance' in d %}
   {% set rec = d.attendance %}
@@ -175,7 +176,7 @@
   {% if 'my_requests' in d %}
   <div class="col-lg-4">
     <div class="card h-100">
-      <div class="card-header d-flex justify-content-between"><span>My asset requests</span><a href="{{ url_for('assets.requests_list', mine=1) }}" class="small">View</a></div>
+      <div class="card-header d-flex justify-content-between"><span>My asset requests</span><span class="small"><a href="{{ url_for('assets.request_new') }}">Request</a> · <a href="{{ url_for('assets.requests_list', mine=1) }}">View</a></span></div>
       <ul class="list-group list-group-flush">
         {% for r in d.my_requests %}
         <li class="list-group-item d-flex justify-content-between small"><span>{{ r.asset.name }} ({{ r.asset.tag_number }})<br><span class="text-muted">{{ r.start_date|d }} – {{ r.end_date|d }}</span></span>{{ badge(r.status, choices.ASSET_REQUEST_STATUSES) }}</li>

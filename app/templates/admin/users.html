@@ -35,9 +35,6 @@
         <td class="small">{{ u.last_login_at|dt }}</td>
         <td>{% if u.active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}{% if u.must_change_password %} <span class="badge text-bg-warning">Temp password</span>{% endif %}</td>
         <td class="text-end text-nowrap">
-          {% if can('users.edit') and u.id != current_user.id and (current_user.is_admin or not u.is_admin) %}
-          <form method="post" action="{{ url_for('admin.user_reset_password', user_id=u.id) }}" class="d-inline" data-confirm="Reset the password for {{ u.full_name }}?">{{ csrf() }}<button class="btn btn-sm btn-light" title="Reset password"><i class="fa-solid fa-key"></i></button></form>
-          {% endif %}
           {% if can('users.deactivate') and u.id != current_user.id and (current_user.is_admin or not u.is_admin) %}
           <form method="post" action="{{ url_for('admin.user_toggle_active', user_id=u.id) }}" class="d-inline" data-confirm="{{ 'Deactivate' if u.active else 'Activate' }} {{ u.full_name }}?">{{ csrf() }}<button class="btn btn-sm btn-light" title="{{ 'Deactivate' if u.active else 'Activate' }}"><i class="fa-solid {{ 'fa-user-slash' if u.active else 'fa-user-check' }}"></i></button></form>
           {% endif %}

@@ -1,13 +1,28 @@
 {% extends "staff/layout.html" %}
-{% from "macros/ui.html" import csrf with context %}
+{% from "macros/ui.html" import csrf, empty with context %}
 {% block title %}Request asset{% endblock %}
 {% block content %}
-<a href="{{ url_for('assets.view', asset_id=asset.id) }}" class="small"><i class="fa-solid fa-arrow-left"></i> Back</a>
-<h1 class="h3 page-title mt-2 mb-3">Request to use {{ asset.name }}</h1>
+{% if asset and can('assets.view') %}<a href="{{ url_for('assets.view', asset_id=asset.id) }}" class="small"><i class="fa-solid fa-arrow-left"></i> Back to asset</a>
+{% else %}<a href="{{ url_for('assets.requests_list', mine=1) }}" class="small"><i class="fa-solid fa-arrow-left"></i> My requests</a>{% endif %}
+<h1 class="h3 page-title mt-2 mb-3">{{ 'Request to use ' ~ asset.name if asset else 'Request an asset' }}</h1>
+{% if not asset and not assets %}
+<div class="card p-4" style="max-width:720px">{{ empty('No assets are available to request right now. Assets that are booked, on loan, not functional or already requested are not listed.', 'fa-hand-holding') }}</div>
+{% else %}
 <form method="post" class="card p-4" style="max-width:720px">
   {{ csrf() }}
+  {% if asset %}
   <div class="alert alert-light border small">Tag {{ asset.tag_number }} · {{ asset.site.name if asset.site else '' }}. Your request goes to the staff who review asset requests.</div>
+  {% else %}
+  <div class="alert alert-light border small">Only available, working assets{% if not current_user.sees_all_sites %} at your site{% endif %} are listed. Your request goes to the staff who review asset requests.</div>
+  {% endif %}
   <div class="row g-3">
+    {% if not asset %}
+    <div class="col-12"><label class="form-label">Asset *</label>
+      <select name="asset_id" class="form-select" required>
+        <option value="">Choose an asset</option>
+        {% for a in assets %}<option value="{{ a.id }}" {% if form.get('asset_id') == a.id|string %}selected{% endif %}>{{ a.name }} · {{ a.tag_number }}{% if current_user.sees_all_sites and a.site %} · {{ a.site.name }}{% endif %}</option>{% endfor %}
+      </select></div>
+    {% endif %}
     <div class="col-md-6"><label class="form-label">From *</label><input type="date" name="start_date" class="form-control" value="{{ form.get('start_date', '') }}" min="{{ now().date().isoformat() }}" required></div>
     <div class="col-md-6"><label class="form-label">Return by *</label><input type="date" name="end_date" class="form-control" value="{{ form.get('end_date', '') }}" min="{{ now().date().isoformat() }}" required></div>
     <div class="col-12"><label class="form-label">Where will it be used?</label><input name="destination" class="form-control" value="{{ form.get('destination', '') }}"></div>
@@ -15,4 +30,5 @@
   </div>
   <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-paper-plane me-1"></i> Send request</button></div>
 </form>
+{% endif %}
 {% endblock %}

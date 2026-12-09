@@ -2,13 +2,14 @@
 import calendar
 from datetime import date, datetime, time
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, current_app
+from flask import Blueprint, Response, render_template, request, redirect, url_for, flash, abort, current_app
 from flask_login import login_required, current_user
 
 from app.extensions import db
 from app.models import AttendanceRecord, User, Site
 from app.models.choices import EARLY_KNOCK_OFF
 from app.services.exporter import workbook_response
+from app.services.timesheet_pdf import build_timesheet_pdf
 from app.utils.helpers import parse_float, parse_uuid, parse_date, distance_m
 from app.utils.security import permission_required
 from app.utils.timeutil import now, today
@@ -141,7 +142,7 @@ def _timesheet_rows(user, year, month):
 @attendance_bp.route("/timesheet.<fmt>")
 @login_required
 def timesheet(fmt):
-    if fmt not in ("xlsx", "csv"):
+    if fmt not in ("xlsx", "csv", "pdf"):
         abort(404)
     year, month = _month_from_args()
     user_id = parse_uuid(request.args.get("user"))
@@ -153,6 +154,12 @@ def timesheet(fmt):
         if not current_user.can_any("attendance.timesheet", "attendance.view_all"):
             abort(403)
         user = current_user
+    safe_name = "".join(ch for ch in (user.full_name or "staff") if ch.isalnum() or ch in " -_").strip().replace(" ", "_")
+    if fmt == "pdf":
+        records = {r.work_date: r for r in _records_for(user.id, year, month)}
+        pdf = build_timesheet_pdf(user, year, month, records)
+        return Response(pdf, mimetype="application/pdf", headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}_Timesheet_{calendar.month_name[month]}_{year}.pdf"'})
     rows = _timesheet_rows(user, year, month)
     total = round(sum(r[4] for r in rows if isinstance(r[4], (int, float))), 2)
     title = [
@@ -165,7 +172,6 @@ def timesheet(fmt):
         [],
     ]
     headers = ["Date", "Day", "Clock in", "Clock out", "Hours", "Reason for leaving early", "Note"]
-    safe_name = "".join(ch for ch in (user.full_name or "staff") if ch.isalnum() or ch in " -_").strip().replace(" ", "_")
     return workbook_response(f"timesheet_{safe_name}_{year}-{month:02d}", headers, rows, fmt,
                              preamble=title, sheet_title="Timesheet")
 

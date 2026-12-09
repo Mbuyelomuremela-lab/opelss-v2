@@ -38,5 +38,15 @@ class Config:
     OTP_TTL_MINUTES = int(os.getenv("OTP_TTL_MINUTES", 10))
     OTP_MAX_ATTEMPTS = 5
 
-    # e-mail: no provider yet, so messages are written to the server log
+    # e-mail and SMS: no provider yet, so messages are written to the server log
     MAIL_BACKEND = os.getenv("MAIL_BACKEND", "console")
+    SMS_BACKEND = os.getenv("SMS_BACKEND", "console")
+
+    # PDF timesheet header
+    TIMESHEET_PROGRAMME = os.getenv("TIMESHEET_PROGRAMME", "UNISA INTERNSHIP PROGRAMME")
+    TIMESHEET_DEPARTMENT = os.getenv("TIMESHEET_DEPARTMENT", "OAU")
+    TIMESHEET_DIRECTORATE = os.getenv("TIMESHEET_DIRECTORATE", "HRD")
+
+    # home page videos from the TippyTube channel (@tippytube2340)
+    YOUTUBE_CHANNEL_ID = os.getenv("YOUTUBE_CHANNEL_ID", "UCjc_Y8l3kx8z4hA58ctjQuA")
+    YOUTUBE_CHANNEL_HANDLE = os.getenv("YOUTUBE_CHANNEL_HANDLE", "@tippytube2340")

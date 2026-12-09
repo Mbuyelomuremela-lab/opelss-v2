@@ -6,9 +6,10 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from app.extensions import db
 from app.models import (Site, Visitor, Enquiry, MicroTeachingSlot, MicroTeachingBooking,
                         MicroTeachingBookingHistory)
-from app.models.choices import (VISITOR_TYPES, VISIT_PURPOSES, PROVINCES, MAX_RESCHEDULES_AFTER_ABSENCE,
-                                values)
+from app.models.choices import VISITOR_TYPES, VISIT_PURPOSES, PROVINCES, values
 from app.services import otp as otp_service
+from app.services.booking_rules import describe as describe_chance
+from app.services.mailer import send_email
 from app.utils.helpers import clean, parse_uuid, parse_int, make_reference
 from app.utils.timeutil import now, today
 
@@ -32,6 +33,43 @@ def log_booking(booking, action, details=None, actor="student"):
     db.session.add(MicroTeachingBookingHistory(
         booking=booking, action=action, details=details, actor=actor,
         slot_label=slot.label if slot else None, site_name=slot.site.name if slot and slot.site else None))
+
+
+def notify_booking(booking, event):
+    """E-mail the student about their booking. event: confirmed, changed, cancelled or absent."""
+    manage_url = url_for("student.manage_booking_start", _external=True)
+    slot = booking.slot
+    where = (f"{slot.site.name}, {slot.date:%A %d %B %Y} {slot.start_time:%H:%M}-{slot.end_time:%H:%M}"
+             if slot and slot.site else "no slot")
+    lines = [f"Dear {booking.full_name},", ""]
+    if event == "confirmed":
+        subject = f"Micro-teaching booking confirmed ({booking.reference})"
+        lines += [f"Your micro-teaching lesson is booked: {where}.", f"Reference: {booking.reference}"]
+    elif event == "changed":
+        subject = f"Micro-teaching booking changed ({booking.reference})"
+        lines += [f"Your micro-teaching lesson is now: {where}.", f"Reference: {booking.reference}"]
+    elif event == "cancelled":
+        subject = f"Micro-teaching booking cancelled ({booking.reference})"
+        lines += ["Your micro-teaching booking was cancelled. You can book a new slot at any time."]
+    elif event == "absent":
+        left, r = booking.reschedules_left, booking.rules
+        subject = f"You missed your micro-teaching lesson ({booking.reference})"
+        lines += [f"You were marked absent for your micro-teaching lesson ({where})."]
+        if booking.next_is_grace:
+            lines += [f"You have used all {r['chances']} regular rebooking chances. You have {left} final grace "
+                      f"chance{'s' if left != 1 else ''} left: please make sure you attend your next lesson."]
+        elif left:
+            lines += [f"You can book a new date and venue. You have {booking.regular_left} of {r['chances']} "
+                      f"rebooking chances left" + (f", plus {r['grace']} final grace chance{'s' if r['grace'] != 1 else ''}." if r["grace"] else ".")]
+        else:
+            lines += ["You have used all your rebooking chances. Contact your nearest support hub for help."]
+        if left:
+            lines += ["To rebook, open the link below, enter your student number and this e-mail address, "
+                      "confirm the code we send you, then choose a new slot under 'Choose a new date / venue'."]
+    else:
+        return
+    lines += ["", f"Manage your booking: {manage_url}"]
+    send_email(booking.email, subject, "\n".join(lines))
 
 
 @student_bp.route("/")
@@ -207,6 +245,7 @@ def _finalise_booking(pending):
     booking.updated_at = now()
     log_booking(booking, action)
     db.session.commit()
+    notify_booking(booking, "confirmed")
     session[MANAGE_KEY] = booking.student_number
     session["mt_manage_email"] = booking.email
     flash(f"Booking confirmed. Your reference is {booking.reference}.", "success")
@@ -253,8 +292,9 @@ def my_booking():
                  .filter(MicroTeachingSlot.active.is_(True), MicroTeachingSlot.date >= today(), Site.active.is_(True))
                  .order_by(MicroTeachingSlot.date, MicroTeachingSlot.start_time).all())
         slots = [s for s in slots if s.seats_available > 0 and s.id != booking.slot_id]
-    return render_template("student/my_booking.html", booking=booking, slots=slots,
-                           max_reschedules=MAX_RESCHEDULES_AFTER_ABSENCE)
+    if not booking.student_can_change:
+        slots = []
+    return render_template("student/my_booking.html", booking=booking, slots=slots, rules=booking.rules)
 
 
 @student_bp.route("/micro-teaching/my-booking/change", methods=["POST"])
@@ -269,12 +309,16 @@ def change_booking():
     if booking.status == "attended":
         flash("Your micro-teaching lesson is already marked as attended.", "info")
         return redirect(url_for("student.my_booking"))
+    if booking.status == "awaiting" and booking.lesson_day_reached:
+        flash("Your lesson date has arrived, so the booking can no longer be changed. If you miss the lesson, "
+              "the facilitator marks you absent and you can then choose a new date.", "warning")
+        return redirect(url_for("student.my_booking"))
     if booking.status == "absent":
-        if booking.reschedule_count >= MAX_RESCHEDULES_AFTER_ABSENCE:
-            flash("You have used all your reschedule opportunities. Contact your nearest support hub.", "danger")
+        if booking.reschedules_left <= 0:
+            flash("You have used all your rebooking chances. Contact your nearest support hub.", "danger")
             return redirect(url_for("student.my_booking"))
         booking.reschedule_count += 1
-        action, details = "rescheduled", f"Reschedule after absence ({booking.reschedule_count} of {MAX_RESCHEDULES_AFTER_ABSENCE})"
+        action, details = "rescheduled", f"Rebooked after absence ({describe_chance(booking.reschedule_count)})"
     elif booking.status == "cancelled":
         action, details = "rebooked", None
     else:
@@ -285,7 +329,12 @@ def change_booking():
     booking.updated_at = now()
     log_booking(booking, action, details)
     db.session.commit()
-    flash("Your booking was updated.", "success")
+    notify_booking(booking, "confirmed" if action == "rebooked" else "changed")
+    msg = "Your booking was updated."
+    if action == "rescheduled":
+        msg += (" This booking uses your final grace chance: please make sure you attend." if booking.on_grace and not booking.reschedules_left
+                else f" This booking uses {describe_chance(booking.reschedule_count)}.")
+    flash(msg, "success")
     return redirect(url_for("student.my_booking"))
 
 
@@ -297,10 +346,14 @@ def cancel_booking():
     if booking.status != "awaiting":
         flash("Only bookings awaiting attendance can be cancelled.", "warning")
         return redirect(url_for("student.my_booking"))
+    if booking.lesson_day_reached:
+        flash("Your lesson date has arrived, so the booking can no longer be cancelled.", "warning")
+        return redirect(url_for("student.my_booking"))
     booking.status = "cancelled"
     booking.updated_at = now()
     log_booking(booking, "cancelled", "Cancelled by student")
     db.session.commit()
+    notify_booking(booking, "cancelled")
     flash("Your booking was cancelled. You can book a new slot at any time.", "info")
     return redirect(url_for("student.my_booking"))
 

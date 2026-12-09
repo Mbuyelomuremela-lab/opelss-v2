@@ -85,7 +85,7 @@ class MicroTeachingBooking(db.Model):
     phone = db.Column(db.String(20))
     module_code = db.Column(db.String(20))
     status = db.Column(db.String(20), default="awaiting", nullable=False, index=True)
-    # times the student rebooked after being marked absent (max 3)
+    # times the student rebooked after being marked absent (limits: services/booking_rules.py)
     reschedule_count = db.Column(db.Integer, default=0, nullable=False)
     created_at = db.Column(db.DateTime, default=now)
     updated_at = db.Column(db.DateTime, default=now)
@@ -98,10 +98,51 @@ class MicroTeachingBooking(db.Model):
     history = db.relationship("MicroTeachingBookingHistory", back_populates="booking",
                               cascade="all, delete-orphan", order_by="MicroTeachingBookingHistory.created_at")
 
+    # ---- rebooking after an absence: `chances` regular chances, then `grace` final grace chances
+    @property
+    def rules(self):
+        from app.services.booking_rules import rules
+        return rules()
+
     @property
     def reschedules_left(self):
-        from .choices import MAX_RESCHEDULES_AFTER_ABSENCE
-        return max(MAX_RESCHEDULES_AFTER_ABSENCE - self.reschedule_count, 0)
+        return max(self.rules["total"] - self.reschedule_count, 0)
+
+    @property
+    def regular_left(self):
+        return max(self.rules["chances"] - self.reschedule_count, 0)
+
+    @property
+    def next_is_grace(self):
+        """The next rebooking after an absence would use a grace chance."""
+        return self.regular_left == 0 and self.reschedules_left > 0
+
+    @property
+    def on_grace(self):
+        """This booking was made with a grace chance."""
+        return self.reschedule_count > self.rules["chances"]
+
+    @property
+    def lesson_day_reached(self):
+        from app.utils.timeutil import today
+        return self.slot is not None and self.slot.date <= today()
+
+    @property
+    def needs_marking(self):
+        """The lesson day has come and the facilitator has not marked attended / absent yet."""
+        return self.status == "awaiting" and self.lesson_day_reached
+
+    @property
+    def student_can_change(self):
+        """Students may change freely until the lesson date, rebook after cancelling, and rebook after
+        an absence while they still have chances."""
+        if self.status == "awaiting":
+            return not self.lesson_day_reached
+        if self.status == "cancelled":
+            return True
+        if self.status == "absent":
+            return self.reschedules_left > 0
+        return False
 
 
 class MicroTeachingBookingHistory(db.Model):

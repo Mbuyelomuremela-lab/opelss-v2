@@ -23,14 +23,13 @@ class Asset(db.Model):
     location = db.Column(db.String(120))  # room / area inside the site
     condition = db.Column(db.String(30), nullable=False, default="good", index=True)
     status = db.Column(db.String(30), nullable=False, default="available", index=True)
-    purchase_date = db.Column(db.Date)
     notes = db.Column(db.Text)
     photo = db.Column(db.String(255))
 
     site_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("sites.id", ondelete="SET NULL"), index=True)
 
     created_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
-    created_at = db.Column(db.DateTime, default=now)
+    created_at = db.Column(db.DateTime, default=now)  # the date the asset was loaded into the app
     updated_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))
     updated_at = db.Column(db.DateTime, default=now)
     verified_by_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="SET NULL"))

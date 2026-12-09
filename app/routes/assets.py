@@ -15,7 +15,7 @@ from app.utils.timeutil import now, today
 assets_bp = Blueprint("assets", __name__, url_prefix="/staff/assets")
 
 TRACKED_FIELDS = ["name", "tag_number", "serial_number", "category", "brand", "model", "location",
-                  "condition", "status", "notes", "site_id", "purchase_date"]
+                  "condition", "status", "notes", "site_id"]
 
 
 def _site_choices():
@@ -100,7 +100,6 @@ def _apply_form(asset, form, files, is_new):
     asset.condition = form["condition"]
     asset.status = form["status"]
     asset.notes = clean(form.get("notes"))
-    asset.purchase_date = parse_date(form.get("purchase_date"))
     asset.site_id = site_id
     try:
         photo = save_upload(files.get("photo"), "assets")
@@ -171,7 +170,6 @@ def edit(asset_id):
         return render_template("assets/form.html", asset=asset, form=request.form, sites=_site_choices()), 400
     form = {f: getattr(asset, f) for f in TRACKED_FIELDS}
     form["site_id"] = str(asset.site_id or "")
-    form["purchase_date"] = asset.purchase_date.isoformat() if asset.purchase_date else ""
     return render_template("assets/form.html", asset=asset, form=form, sites=_site_choices())
 
 
@@ -324,21 +322,72 @@ def fault_view(fault_id):
 
 # ------------------------------------------------------------------ asset requests
 @assets_bp.route("/requests")
-@permission_required("asset_requests.view")
+@permission_required("asset_requests.view", "asset_requests.create", any_of=True)
 def requests_list():
     args = request.args
     q = AssetRequest.query.join(Asset)
-    if not current_user.can("asset_requests.review"):
-        if current_user.sees_all_sites:
-            pass
-        else:
-            q = q.filter(or_(AssetRequest.requested_by_id == current_user.id, Asset.site_id == current_user.site_id))
+    if not current_user.can("asset_requests.view"):
+        # may request assets but not see other people's requests: show only their own
+        q = q.filter(AssetRequest.requested_by_id == current_user.id)
+    elif not current_user.can("asset_requests.review") and not current_user.sees_all_sites:
+        q = q.filter(or_(AssetRequest.requested_by_id == current_user.id, Asset.site_id == current_user.site_id))
     if args.get("mine"):
         q = q.filter(AssetRequest.requested_by_id == current_user.id)
     if args.get("status"):
         q = q.filter(AssetRequest.status == args["status"])
     page = paginate(q.order_by(AssetRequest.created_at.desc()), page=args.get("page", 1, type=int), per_page=25)
     return render_template("assets/requests.html", page=page, args=args)
+
+
+def _requestable_assets():
+    """Assets the current user may ask to borrow: available, functional, in their scope, no pending request."""
+    pending = db.session.query(AssetRequest.asset_id).filter(AssetRequest.status == "pending")
+    q = scope_query(Asset.query, Asset.site_id).filter(
+        Asset.status == "available", Asset.condition != "non_functional", Asset.id.notin_(pending))
+    return q.order_by(Asset.name, Asset.tag_number).all()
+
+
+def _save_request(asset, form):
+    """Validate and store a request. Returns a list of errors (empty on success)."""
+    start, end = parse_date(form.get("start_date")), parse_date(form.get("end_date"))
+    errors = []
+    if not clean(form.get("purpose")):
+        errors.append("Explain what the asset is needed for.")
+    if not start or not end or end < start:
+        errors.append("Enter valid start and return dates.")
+    elif start < today():
+        errors.append("The start date cannot be in the past.")
+    if AssetRequest.query.filter_by(asset_id=asset.id, status="pending").first():
+        errors.append("There is already a pending request for this asset.")
+    if errors:
+        return errors
+    req = AssetRequest(asset=asset, requested_by_id=current_user.id, purpose=clean(form["purpose"]),
+                       destination=clean(form.get("destination"), 150), start_date=start, end_date=end)
+    db.session.add(req)
+    _history(asset, "request", f"Requested for {start:%d %b}–{end:%d %b %Y}")
+    db.session.commit()
+    flash("Request sent for review.", "success")
+    return []
+
+
+@assets_bp.route("/requests/new", methods=["GET", "POST"])
+@permission_required("asset_requests.create")
+def request_new():
+    """Start a request by choosing the asset from a list (no need to browse the asset register)."""
+    assets = _requestable_assets()
+    if request.method == "POST":
+        asset = db.session.get(Asset, parse_uuid(request.form.get("asset_id"))) if request.form.get("asset_id") else None
+        if asset is None or asset.id not in {a.id for a in assets}:
+            flash("Choose an available asset.", "danger")
+            return render_template("assets/request_form.html", asset=None, assets=assets, form=request.form), 400
+        errors = _save_request(asset, request.form)
+        if not errors:
+            return redirect(url_for("assets.requests_list", mine=1))
+        for e in errors:
+            flash(e, "danger")
+        return render_template("assets/request_form.html", asset=None, assets=assets, form=request.form), 400
+    return render_template("assets/request_form.html", asset=None, assets=assets,
+                           form={"asset_id": request.args.get("asset_id", "")})
 
 
 @assets_bp.route("/<uuid:asset_id>/request", methods=["GET", "POST"])
@@ -350,30 +399,16 @@ def request_asset(asset_id):
     if not asset.is_requestable:
         flash(f"This asset cannot be requested: it is {label(ASSET_STATUSES, asset.status).lower()}"
               f"{' and not functional' if asset.condition == 'non_functional' else ''}.", "warning")
-        return redirect(url_for("assets.view", asset_id=asset.id))
+        if current_user.can("assets.view"):
+            return redirect(url_for("assets.view", asset_id=asset.id))
+        return redirect(url_for("assets.request_new"))
     if request.method == "POST":
-        form = request.form
-        start, end = parse_date(form.get("start_date")), parse_date(form.get("end_date"))
-        errors = []
-        if not clean(form.get("purpose")):
-            errors.append("Explain what the asset is needed for.")
-        if not start or not end or end < start:
-            errors.append("Enter valid start and return dates.")
-        elif start < today():
-            errors.append("The start date cannot be in the past.")
-        if AssetRequest.query.filter_by(asset_id=asset.id, status="pending").first():
-            errors.append("There is already a pending request for this asset.")
-        if errors:
-            for e in errors:
-                flash(e, "danger")
-            return render_template("assets/request_form.html", asset=asset, form=form), 400
-        req = AssetRequest(asset=asset, requested_by_id=current_user.id, purpose=clean(form["purpose"]),
-                           destination=clean(form.get("destination"), 150), start_date=start, end_date=end)
-        db.session.add(req)
-        _history(asset, "request", f"Requested for {start:%d %b}–{end:%d %b %Y}")
-        db.session.commit()
-        flash("Request sent for review.", "success")
-        return redirect(url_for("assets.requests_list", mine=1))
+        errors = _save_request(asset, request.form)
+        if not errors:
+            return redirect(url_for("assets.requests_list", mine=1))
+        for e in errors:
+            flash(e, "danger")
+        return render_template("assets/request_form.html", asset=asset, form=request.form), 400
     return render_template("assets/request_form.html", asset=asset, form={})
 
 

@@ -41,10 +41,10 @@ def ds_assets(start, end, site_id):
     if site_id:
         q = q.filter(Asset.site_id == site_id)
     headers = ["Tag number", "Serial number", "Name", "Class", "Category", "Brand", "Model", "Site", "Location",
-               "Condition", "Status", "Purchase date", "Recorded by", "Recorded at", "Last updated by",
+               "Condition", "Status", "Recorded by", "Date loaded", "Last updated by",
                "Last updated at", "Verified by", "Verified at", "Notes"]
     rows = [[a.tag_number, a.serial_number, a.name, a.asset_class, label(CAT, a.category), a.brand, a.model, _site(a),
-             a.location, label(ASSET_CONDITIONS, a.condition), label(ASSET_STATUSES, a.status), a.purchase_date,
+             a.location, label(ASSET_CONDITIONS, a.condition), label(ASSET_STATUSES, a.status),
              _name(a.created_by), a.created_at, _name(a.updated_by), a.updated_at, _name(a.verified_by), a.verified_at,
              a.notes] for a in q.order_by(Asset.tag_number).all()]
     return headers, rows

@@ -175,24 +175,3 @@ def delete_qualification(qual_id):
     db.session.commit()
     flash("Qualification removed.", "info")
     return redirect(url_for("user.profile") + "#qualifications")
-
-
-@user_bp.route("/workplace", methods=["POST"])
-@login_required
-def update_workplace():
-    if not current_user.can("profile.edit_workplace"):
-        abort(403)
-    site = db.session.get(Site, parse_uuid(request.form.get("site_id")))
-    if site is None:
-        flash("Choose a workplace.", "danger")
-        return redirect(url_for("user.profile"))
-    old = current_user.site.name if current_user.site else "none"
-    current_user.site = site
-    lat, lng = parse_float(request.form.get("latitude")), parse_float(request.form.get("longitude"))
-    if lat is not None and lng is not None:
-        site.latitude, site.longitude = lat, lng
-    db.session.add(AuditLog(user_id=current_user.id, action="profile.workplace_changed", target=site.name,
-                            details=f"from {old}"))
-    db.session.commit()
-    flash("Workplace updated.", "success")
-    return redirect(url_for("user.profile"))

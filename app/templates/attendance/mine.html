@@ -9,7 +9,8 @@
     <select class="form-select" name="ym" onchange="const [y,m]=this.value.split('-'); location.href='?year='+y+'&month='+m">
       {% for y, m, text in months %}<option value="{{ y }}-{{ m }}" {% if y == year and m == month %}selected{% endif %}>{{ text }}</option>{% endfor %}
     </select>
-    <a href="{{ url_for('attendance.timesheet', fmt='xlsx', year=year, month=month) }}" class="btn btn-success text-nowrap"><i class="fa-solid fa-file-excel me-1"></i> Timesheet</a>
+    <a href="{{ url_for('attendance.timesheet', fmt='pdf', year=year, month=month) }}" class="btn btn-danger text-nowrap"><i class="fa-solid fa-file-pdf me-1"></i> Timesheet PDF</a>
+    <a href="{{ url_for('attendance.timesheet', fmt='xlsx', year=year, month=month) }}" class="btn btn-outline-success text-nowrap"><i class="fa-solid fa-file-excel me-1"></i> Excel</a>
     <a href="{{ url_for('attendance.timesheet', fmt='csv', year=year, month=month) }}" class="btn btn-outline-success">CSV</a>
   </form>
   {% endif %}

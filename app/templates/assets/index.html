@@ -27,7 +27,7 @@
 <div class="card">
   <div class="table-responsive">
     <table class="table table-hover mb-0">
-      <thead><tr><th></th><th>Tag / serial</th><th>Asset</th><th>Category</th>{% if current_user.sees_all_sites %}<th>Site</th>{% endif %}<th>Condition</th><th>Status</th><th>Last update</th><th>Verified</th></tr></thead>
+      <thead><tr><th></th><th>Tag / serial</th><th>Asset</th><th>Category</th>{% if current_user.sees_all_sites %}<th>Site</th>{% endif %}<th>Condition</th><th>Status</th><th>Last update</th><th>Verified</th>{% if can('asset_requests.create') %}<th></th>{% endif %}</tr></thead>
       <tbody>
       {% for a in page.items %}
         <tr onclick="location.href='{{ url_for('assets.view', asset_id=a.id) }}'" style="cursor:pointer">
@@ -40,9 +40,10 @@
           <td>{{ badge(a.status, choices.ASSET_STATUSES) }}</td>
           <td class="small">{{ a.updated_at|d }}<div class="text-muted">{{ a.updated_by.full_name if a.updated_by else '' }}</div></td>
           <td class="small">{% if a.verified_at %}<i class="fa-solid fa-circle-check text-success"></i> {{ a.verified_at|d }}{% else %}<span class="text-muted">No</span>{% endif %}</td>
+          {% if can('asset_requests.create') %}<td class="text-end">{% if a.is_requestable %}<a href="{{ url_for('assets.request_asset', asset_id=a.id) }}" class="btn btn-sm btn-outline-primary text-nowrap" onclick="event.stopPropagation()"><i class="fa-solid fa-hand-holding me-1"></i>Request</a>{% endif %}</td>{% endif %}
         </tr>
       {% else %}
-        <tr><td colspan="9">{{ empty('No assets found.', 'fa-laptop') }}</td></tr>
+        <tr><td colspan="10">{{ empty('No assets found.', 'fa-laptop') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

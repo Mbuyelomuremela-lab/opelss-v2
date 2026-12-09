@@ -5,8 +5,13 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div><h1 class="h3 page-title mb-0">Student bookings</h1>
     <div class="small text-muted">Track each student from booking until their micro-teaching lesson is completed.{% if not current_user.sees_all_sites %} Showing bookings at {{ current_user.site.name if current_user.site else 'your site' }}.{% endif %}</div></div>
+  <div class="d-flex gap-2">
+  {% if can('bookings.settings') %}<a href="{{ url_for('bookings.settings') }}" class="btn btn-outline-secondary"><i class="fa-solid fa-sliders me-1"></i> Rebooking chances</a>{% endif %}
   {% if can('reports.export') %}<a href="{{ url_for('reports.export', dataset='bookings', fmt='xlsx') }}" class="btn btn-outline-success"><i class="fa-solid fa-file-excel me-1"></i> Export</a>{% endif %}
+  </div>
 </div>
+{% include "bookings/_mark_reminder.html" %}
+{% if args.get('unmarked') %}<div class="alert alert-light border small d-flex justify-content-between align-items-center">Showing only lessons that still need marking.<a href="{{ url_for('bookings.bookings') }}">Show all</a></div>{% endif %}
 <div class="row g-2 mb-3">
   {% for v, t in choices.BOOKING_STATUSES %}
   <div class="col-6 col-lg-3"><a href="{{ url_for('bookings.bookings', status=v) }}" class="stat-card d-block text-reset {{ 'border border-2 border-primary' if args.get('status') == v }}">
@@ -26,14 +31,14 @@
 </form>
 <div class="card"><div class="table-responsive">
   <table class="table table-hover mb-0 align-middle">
-    <thead><tr><th>Student</th><th>Venue & date</th><th>Status</th><th>Reschedules used</th><th class="text-end">Mark</th></tr></thead>
+    <thead><tr><th>Student</th><th>Venue & date</th><th>Status</th><th>Chances used</th><th class="text-end">Mark</th></tr></thead>
     <tbody>
     {% for b in page.items %}
       <tr>
         <td><a href="{{ url_for('bookings.booking_view', booking_id=b.id) }}" class="fw-semibold">{{ b.full_name }}</a><div class="small text-muted">{{ b.student_number }} · {{ b.reference }}</div></td>
         <td class="small">{% if b.slot %}{{ b.slot.site.name }}<div class="text-muted">{{ b.slot.date.strftime('%a %d %b %Y') }} {{ b.slot.start_time|t }}</div>{% else %}—{% endif %}</td>
         <td>{{ badge(b.status, choices.BOOKING_STATUSES) }}</td>
-        <td><span class="badge text-bg-{{ 'danger' if b.reschedule_count >= max_reschedules else ('warning' if b.reschedule_count else 'light') }}">{{ b.reschedule_count }} / {{ max_reschedules }}</span></td>
+        <td><span class="badge text-bg-{{ 'danger' if b.reschedule_count >= rules.total else ('warning' if b.reschedule_count else 'light') }}">{{ b.reschedule_count }} / {{ rules.total }}</span>{% if b.on_grace %} <span class="badge text-bg-warning" title="Booked with a grace chance"><i class="fa-solid fa-star"></i> grace</span>{% endif %}{% if b.needs_marking %} <span class="badge text-bg-danger" title="Lesson day reached, not marked yet"><i class="fa-solid fa-bell"></i></span>{% endif %}</td>
         <td class="text-end text-nowrap">
           {% if can('bookings.mark') and b.status != 'cancelled' and b.slot and b.slot.date <= now().date() %}
           <form method="post" action="{{ url_for('bookings.mark', booking_id=b.id) }}" class="d-inline">{{ csrf() }}

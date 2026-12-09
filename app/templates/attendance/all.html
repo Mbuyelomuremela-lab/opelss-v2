@@ -24,7 +24,8 @@
         <td>{{ r.clock_out|t if r else '—' }}</td>
         <td>{{ r.hours if r and r.hours is not none else '—' }}</td>
         <td class="small">{{ r.early_reason if r and r.early_reason else '' }}</td>
-        <td class="text-nowrap"><a href="{{ url_for('attendance.timesheet', fmt='xlsx', user=u.id, year=day.year, month=day.month) }}" class="btn btn-sm btn-outline-success"><i class="fa-solid fa-file-excel"></i> {{ day.strftime('%b') }}</a></td>
+        <td class="text-nowrap"><a href="{{ url_for('attendance.timesheet', fmt='pdf', user=u.id, year=day.year, month=day.month) }}" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-file-pdf"></i> {{ day.strftime('%b') }}</a>
+          <a href="{{ url_for('attendance.timesheet', fmt='xlsx', user=u.id, year=day.year, month=day.month) }}" class="btn btn-sm btn-outline-success"><i class="fa-solid fa-file-excel"></i></a></td>
       </tr>
     {% else %}<tr><td colspan="7">{{ empty('No staff with clock-in rights.', 'fa-user-clock') }}</td></tr>{% endfor %}
     </tbody>

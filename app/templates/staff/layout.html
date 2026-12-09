@@ -19,11 +19,11 @@
       {% if can_any('attendance.clock', 'attendance.view_all') %}{{ nav('attendance.my_attendance', 'fa-clock', 'My attendance') }}{% endif %}
       {% if can_any('tasks.view', 'tasks.assign') %}{{ nav('events.tasks', 'fa-list-check', 'Tasks', 'events.task') }}{% endif %}
 
-      {% if can_any('assets.view', 'faults.view', 'asset_requests.view') %}
+      {% if can_any('assets.view', 'faults.view', 'asset_requests.view', 'asset_requests.create') %}
       <div class="section-label">Assets & facilities</div>
       {% if can('assets.view') %}<a href="{{ url_for('assets.index') }}" class="nav-link {% if request.endpoint in ('assets.index','assets.view','assets.create','assets.edit') %}active{% endif %}"><i class="fa-solid fa-laptop"></i><span>Assets</span></a>{% endif %}
       {% if can('faults.view') %}<a href="{{ url_for('assets.faults') }}" class="nav-link {% if request.endpoint and 'fault' in request.endpoint %}active{% endif %}"><i class="fa-solid fa-triangle-exclamation"></i><span>Fault reports</span></a>{% endif %}
-      {% if can('asset_requests.view') %}<a href="{{ url_for('assets.requests_list') }}" class="nav-link {% if request.endpoint in ('assets.requests_list','assets.request_asset') %}active{% endif %}"><i class="fa-solid fa-hand-holding"></i><span>Asset requests</span></a>{% endif %}
+      {% if can_any('asset_requests.view', 'asset_requests.create') %}<a href="{{ url_for('assets.requests_list') }}" class="nav-link {% if request.endpoint in ('assets.requests_list','assets.request_asset','assets.request_new') %}active{% endif %}"><i class="fa-solid fa-hand-holding"></i><span>Asset requests</span></a>{% endif %}
       {% endif %}
 
       {% if can_any('visitors.view', 'bookings.view', 'enquiries.view') %}
@@ -31,7 +31,7 @@
       {% if can('visitors.view') %}{{ nav('visitors.index', 'fa-people-arrows', 'Visitors', 'visitors.') }}{% endif %}
       {% if can('bookings.view') %}
         <a href="{{ url_for('bookings.slots') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('bookings.slot') %}active{% endif %}"><i class="fa-solid fa-calendar-days"></i><span>Micro-teaching slots</span></a>
-        <a href="{{ url_for('bookings.bookings') }}" class="nav-link {% if request.endpoint in ('bookings.bookings','bookings.booking_view') %}active{% endif %}"><i class="fa-solid fa-user-check"></i><span>Student bookings</span></a>
+        <a href="{{ url_for('bookings.bookings') }}" class="nav-link {% if request.endpoint in ('bookings.bookings','bookings.booking_view') %}active{% endif %}"><i class="fa-solid fa-user-check"></i><span>Student bookings</span>{% set mr = mark_reminder() %}{% if mr and mr.total %}<span class="badge rounded-pill {{ 'text-bg-danger' if mr.overdue else 'text-bg-warning' }} ms-auto" title="{{ mr.total }} to mark">{{ mr.total }}</span>{% endif %}</a>
       {% endif %}
       {% if can('enquiries.view') %}{{ nav('enquiries.index', 'fa-headset', 'Enquiries', 'enquiries.') }}{% endif %}
       {% endif %}
@@ -41,13 +41,13 @@
       <a href="{{ url_for('events.index') }}" class="nav-link {% if request.endpoint in ('events.index','events.view','events.create','events.edit') %}active{% endif %}"><i class="fa-solid fa-bullhorn"></i><span>Events & campaigns</span></a>
       {% endif %}
 
-      {% if can_any('reports.export', 'attendance.view_all', 'users.view', 'permissions.grant', 'roles.manage', 'sites.manage') %}
+      {% if can_any('reports.export', 'attendance.view_all', 'users.view', 'permissions.grant', 'roles.manage', 'sites.manage', 'sites.location') %}
       <div class="section-label">Management</div>
       {% if can('reports.export') %}{{ nav('reports.index', 'fa-file-excel', 'Exports', 'reports.') }}{% endif %}
       {% if can('attendance.view_all') %}{{ nav('attendance.all_attendance', 'fa-user-clock', 'Staff attendance') }}{% endif %}
       {% if can('users.view') %}<a href="{{ url_for('admin.users') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.user') %}active{% endif %}"><i class="fa-solid fa-users"></i><span>Staff accounts</span></a>{% endif %}
       {% if can_any('permissions.grant', 'roles.manage') %}<a href="{{ url_for('admin.roles') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.role') %}active{% endif %}"><i class="fa-solid fa-user-shield"></i><span>Roles & permissions</span></a>{% endif %}
-      {% if can('sites.manage') %}<a href="{{ url_for('admin.sites') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.site') %}active{% endif %}"><i class="fa-solid fa-location-dot"></i><span>Sites & hubs</span></a>{% endif %}
+      {% if can_any('sites.manage', 'sites.location') %}<a href="{{ url_for('admin.sites') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('admin.site') %}active{% endif %}"><i class="fa-solid fa-location-dot"></i><span>Sites & hubs</span></a>{% endif %}
       {% if can('permissions.grant') %}{{ nav('admin.audit_log', 'fa-clipboard-list', 'Audit log') }}{% endif %}
       {% endif %}
 

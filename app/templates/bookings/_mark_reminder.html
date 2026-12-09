@@ -1,0 +1,15 @@
+{# Reminder for facilitators: lessons whose day has come but attendance isn't marked yet. #}
+{% set r = mark_reminder() %}
+{% if r and r.total %}
+<div class="alert {{ 'alert-danger' if r.overdue else 'alert-warning' }} d-flex flex-wrap align-items-center gap-3 mark-reminder" role="alert">
+  <i class="fa-solid fa-bell fa-lg"></i>
+  <div class="flex-fill">
+    <div class="fw-semibold">{{ r.total }} micro-teaching booking{{ 's' if r.total != 1 }} still need{{ '' if r.total != 1 else 's' }} attendance marked</div>
+    <div class="small">
+      {% if r.overdue %}{{ r.overdue }} from past lessons (oldest {{ r.oldest.strftime('%a %d %b') }}) — students can't rebook until they are marked.{% endif %}
+      {% if r.today %}{{ ' ' if r.overdue }}{{ r.today }} from today's lessons: mark attended or absent after the session.{% endif %}
+    </div>
+  </div>
+  <a href="{{ url_for('bookings.bookings', unmarked=1) }}" class="btn btn-sm {{ 'btn-danger' if r.overdue else 'btn-warning' }}"><i class="fa-solid fa-user-check me-1"></i> Mark now</a>
+</div>
+{% endif %}

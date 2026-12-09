@@ -20,7 +20,7 @@
     <div class="col-md-8"><label class="form-label">Name / description *</label><input name="name" class="form-control" value="{{ form.get('name') or '' }}" placeholder="e.g. Dell Latitude 5420 laptop" required></div>
     <div class="col-md-4"><label class="form-label">Tag number *</label><input name="tag_number" class="form-control" value="{{ form.get('tag_number') or '' }}" required><div class="form-text">Unique asset tag (barcode).</div></div>
     <div class="col-md-4"><label class="form-label">Serial number</label><input name="serial_number" class="form-control" value="{{ form.get('serial_number') or '' }}"><div class="form-text">Required for equipment. Use N/A if none.</div></div>
-    <div class="col-md-4"><label class="form-label">Purchase date</label><input type="date" name="purchase_date" class="form-control" value="{{ form.get('purchase_date') or '' }}"></div>
+    <div class="col-md-4"><label class="form-label">Date loaded</label><input class="form-control" value="{{ asset.created_at|d if asset else 'Today (set automatically)' }}" disabled></div>
     <div class="col-md-4"><label class="form-label">Brand</label><input name="brand" class="form-control" value="{{ form.get('brand') or '' }}"></div>
     <div class="col-md-4"><label class="form-label">Model</label><input name="model" class="form-control" value="{{ form.get('model') or '' }}"></div>
     <div class="col-md-4"><label class="form-label">Room / area</label><input name="location" class="form-control" value="{{ form.get('location') or '' }}" placeholder="e.g. Lab 1, Reception"></div>

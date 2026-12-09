@@ -6,7 +6,10 @@
 <h1 class="h3 page-title mt-2 mb-3">{{ site.name if site else 'New site' }}</h1>
 <form method="post" class="card p-4" style="max-width:920px">
   {{ csrf() }}
+  {% if not can_details %}<div class="alert alert-info small"><i class="fa-solid fa-lock me-1"></i> You can only change this site's login location. The other details need the "Manage sites" permission.</div>{% endif %}
   <div class="row g-3">
+    <fieldset class="col-12" {% if not can_details %}disabled{% endif %}>
+    <div class="row g-3">
     <div class="col-md-6"><label class="form-label">Name *</label><input name="name" class="form-control" value="{{ form.get('name') or '' }}" required></div>
     <div class="col-md-2"><label class="form-label">Code</label><input name="code" class="form-control text-uppercase" value="{{ form.get('code') or '' }}"></div>
     <div class="col-md-4"><label class="form-label">Type *</label><select name="site_type" class="form-select">{{ options(types, form.get('site_type')) }}</select></div>
@@ -15,14 +18,20 @@
     <div class="col-12"><label class="form-label">Physical address</label><input name="physical_address" class="form-control" value="{{ form.get('physical_address') or '' }}"></div>
     <div class="col-md-6"><label class="form-label">Contact number</label><input name="contact_number" class="form-control" value="{{ form.get('contact_number') or '' }}"></div>
     <div class="col-md-6"><label class="form-label">Contact e-mail</label><input type="email" name="contact_email" class="form-control" value="{{ form.get('contact_email') or '' }}"></div>
+    </div></fieldset>
+    {% if can_location %}
     <div class="col-12"><hr><h2 class="h6">Login location (geofence)</h2>
       <p class="small text-muted mb-0">Site-based staff can only log in and clock in within this radius of the point. Tip: stand inside the building and use "Use my current location".</p></div>
     <div class="col-md-4"><label class="form-label">Latitude</label><input name="latitude" class="form-control" value="{{ form.get('latitude') if form.get('latitude') is not none else '' }}" placeholder="-25.7479"></div>
     <div class="col-md-4"><label class="form-label">Longitude</label><input name="longitude" class="form-control" value="{{ form.get('longitude') if form.get('longitude') is not none else '' }}" placeholder="28.2293"></div>
     <div class="col-md-4"><label class="form-label">Radius (m)</label><input type="number" min="20" max="5000" name="radius_m" class="form-control" value="{{ form.get('radius_m') or 200 }}"></div>
     <div class="col-12"><button type="button" class="btn btn-sm btn-outline-primary" data-fill-location><i class="fa-solid fa-location-crosshairs me-1"></i> Use my current location</button></div>
+    {% endif %}
+    <fieldset class="col-12" {% if not can_details %}disabled{% endif %}>
+    <div class="row g-3">
     <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="hosts_micro_teaching" value="1" id="mt" {% if form.get('hosts_micro_teaching') %}checked{% endif %}><label class="form-check-label" for="mt">Hosts micro-teaching lessons</label></div></div>
     <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="active" value="1" id="ac" {% if form.get('active') %}checked{% endif %}><label class="form-check-label" for="ac">Active</label></div></div>
+    </div></fieldset>
   </div>
   <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save site</button></div>
 </form>

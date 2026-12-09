@@ -7,6 +7,7 @@
   <div><div class="small text-muted">{{ b.reference }}</div><h1 class="h3 page-title mb-0">{{ b.full_name }}</h1></div>
   <div>{{ badge(b.status, choices.BOOKING_STATUSES) }}</div>
 </div>
+{% if b.needs_marking and can('bookings.mark') %}<div class="alert alert-warning small"><i class="fa-solid fa-bell me-1"></i> The lesson day has come and this student hasn't been marked yet. Mark them attended or absent below.</div>{% endif %}
 <div class="row g-3">
   <div class="col-lg-5">
     <div class="card p-4 mb-3">
@@ -17,7 +18,7 @@
         <dt class="col-5">Module</dt><dd class="col-7">{{ b.module_code or '—' }}</dd>
         <dt class="col-5">Venue</dt><dd class="col-7">{{ b.slot.site.name if b.slot else '—' }}</dd>
         <dt class="col-5">Lesson</dt><dd class="col-7">{% if b.slot %}<a href="{{ url_for('bookings.slot_view', slot_id=b.slot.id) }}">{{ b.slot.label }}</a>{% else %}—{% endif %}</dd>
-        <dt class="col-5">Reschedules used</dt><dd class="col-7">{{ b.reschedule_count }} of {{ max_reschedules }}</dd>
+        <dt class="col-5">Rebooking chances used</dt><dd class="col-7">{{ b.reschedule_count }} of {{ rules.total }} <span class="text-muted">({{ rules.chances }} + {{ rules.grace }} grace)</span>{% if b.on_grace %} <span class="badge text-bg-warning"><i class="fa-solid fa-star"></i> on grace</span>{% endif %}</dd>
         <dt class="col-5">Booked on</dt><dd class="col-7">{{ b.created_at|dt }}</dd>
         <dt class="col-5">Marked by</dt><dd class="col-7">{{ b.marked_by.full_name if b.marked_by else '—' }} {{ b.marked_at|dt if b.marked_at else '' }}</dd>
         {% if b.staff_note %}<dt class="col-5">Staff note</dt><dd class="col-7">{{ b.staff_note }}</dd>{% endif %}
@@ -47,7 +48,7 @@
       {% if b.reschedule_count > 0 %}
       <form method="post" action="{{ url_for('bookings.grant_reschedule', booking_id=b.id) }}">{{ csrf() }}
         <input name="note" class="form-control form-control-sm mb-2" placeholder="Reason for extra opportunity">
-        <button class="btn btn-sm btn-outline-warning">Grant 1 extra reschedule</button></form>
+        <button class="btn btn-sm btn-outline-warning">Grant 1 extra rebooking chance</button></form>
       {% endif %}
     </div>
     {% endif %}

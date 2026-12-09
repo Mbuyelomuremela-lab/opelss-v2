@@ -90,10 +90,10 @@ def _apply(enq, form):
 
 
 def _can_change(enq):
-    """Hub staff may edit/delete only while the enquiry is still open; HQ managers any time."""
+    """Hub staff may edit/delete only their own enquiries, and only while still open; HQ managers any time."""
     if current_user.can("enquiries.manage"):
         return True
-    return not enq.is_locked
+    return enq.created_by_id == current_user.id and not enq.is_locked
 
 
 @enquiries_bp.route("/new", methods=["GET", "POST"])
@@ -133,7 +133,8 @@ def edit(enquiry_id):
     enq = db.get_or_404(Enquiry, enquiry_id)
     ensure_in_scope(enq.site_id)
     if not _can_change(enq):
-        flash(f"This enquiry is {label(ENQUIRY_STATUSES, enq.status).lower()} and can no longer be edited.", "warning")
+        flash("You can only edit enquiries you logged yourself." if not enq.is_locked else
+              f"This enquiry is {label(ENQUIRY_STATUSES, enq.status).lower()} and can no longer be edited.", "warning")
         return redirect(url_for("enquiries.view", enquiry_id=enq.id))
     if request.method == "POST":
         errors = _apply(enq, request.form)
@@ -159,7 +160,7 @@ def delete(enquiry_id):
     enq = db.get_or_404(Enquiry, enquiry_id)
     ensure_in_scope(enq.site_id)
     if not _can_change(enq):
-        flash("Only open enquiries can be deleted.", "warning")
+        flash("You can only delete open enquiries you logged yourself.", "warning")
         return redirect(url_for("enquiries.view", enquiry_id=enq.id))
     ref = enq.reference
     db.session.delete(enq)

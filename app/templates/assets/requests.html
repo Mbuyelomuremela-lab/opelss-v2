@@ -3,11 +3,14 @@
 {% block title %}Asset requests{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div><h1 class="h3 page-title mb-0">Asset requests</h1><div class="small text-muted">Requests to use equipment outside the office. To request, open an available asset and click "Request to use".</div></div>
-  <a href="{{ url_for('assets.index', status='available') }}" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i> Find an available asset</a>
+  <div><h1 class="h3 page-title mb-0">Asset requests</h1><div class="small text-muted">Requests to use equipment outside the office.</div></div>
+  <div class="d-flex gap-2">
+    {% if can('assets.view') %}<a href="{{ url_for('assets.index', status='available') }}" class="btn btn-outline-primary"><i class="fa-solid fa-magnifying-glass me-1"></i> Browse available assets</a>{% endif %}
+    {% if can('asset_requests.create') %}<a href="{{ url_for('assets.request_new') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> Request an asset</a>{% endif %}
+  </div>
 </div>
 <ul class="nav nav-pills mb-3 gap-1">
-  <li class="nav-item"><a class="nav-link {% if not args.get('mine') and not args.get('status') %}active{% endif %}" href="{{ url_for('assets.requests_list') }}">All</a></li>
+  {% if can('asset_requests.view') %}<li class="nav-item"><a class="nav-link {% if not args.get('mine') and not args.get('status') %}active{% endif %}" href="{{ url_for('assets.requests_list') }}">All</a></li>{% endif %}
   <li class="nav-item"><a class="nav-link {% if args.get('mine') %}active{% endif %}" href="{{ url_for('assets.requests_list', mine=1) }}">Mine</a></li>
   {% for v, t in choices.ASSET_REQUEST_STATUSES %}<li class="nav-item"><a class="nav-link {% if args.get('status') == v %}active{% endif %}" href="{{ url_for('assets.requests_list', status=v) }}">{{ t }}</a></li>{% endfor %}
 </ul>

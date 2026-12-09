@@ -23,19 +23,55 @@
         <div class="col-sm-6"><div class="text-muted">Date & time</div><div class="fw-semibold">{{ booking.slot.date.strftime('%A %d %B %Y') }}</div><div>{{ booking.slot.start_time|t }} – {{ booking.slot.end_time|t }}</div></div>
       </div>
       {% endif %}
-      {% if booking.status == 'absent' %}
+      {% if booking.status == 'awaiting' and booking.lesson_day_reached %}
+      <div class="alert alert-info mt-3 mb-0 small"><i class="fa-solid fa-lock me-1"></i>
+        Your lesson date has arrived, so this booking can no longer be changed or cancelled. The facilitator will mark your attendance.
+        If you are marked absent, you can then choose a new date here.
+      </div>
+      {% elif booking.status == 'awaiting' %}
+      <div class="alert alert-light border mt-3 mb-0 small"><i class="fa-solid fa-circle-info me-1"></i>
+        You can change the date or venue, or cancel, as many times as you need until <strong>{{ booking.slot.date.strftime('%d %B') if booking.slot else 'the lesson date' }}</strong>. From the lesson day on, the booking is locked.
+      </div>
+      {% elif booking.status == 'absent' and booking.next_is_grace %}
+      <div class="alert alert-warning mt-3 mb-0 small"><i class="fa-solid fa-triangle-exclamation me-1"></i>
+        You were marked <strong>absent</strong> and have used all {{ rules.chances }} regular rebooking chances.
+        You have <strong>{{ booking.reschedules_left }} final grace chance{{ 's' if booking.reschedules_left != 1 }}</strong> left: choose a new date below and make sure you attend.
+      </div>
+      {% elif booking.status == 'absent' and booking.reschedules_left %}
       <div class="alert alert-warning mt-3 mb-0 small">
-        You were marked <strong>absent</strong>. You may choose a new date and venue
-        <strong>{{ booking.reschedules_left }}</strong> more time{{ 's' if booking.reschedules_left != 1 }} (out of {{ max_reschedules }}).
+        You were marked <strong>absent</strong>. Choose a new date and venue below.
+        You have <strong>{{ booking.regular_left }} of {{ rules.chances }}</strong> rebooking chances left{% if rules.grace %}, plus {{ rules.grace }} final grace chance{{ 's' if rules.grace != 1 }}{% endif %}.
+      </div>
+      {% elif booking.status == 'absent' %}
+      <div class="alert alert-danger mt-3 mb-0 small">
+        You were marked <strong>absent</strong> and have used all your rebooking chances{% if rules.grace %}, including the grace chance{{ 's' if rules.grace != 1 }}{% endif %}.
+        Contact your nearest support hub: staff can grant an extra chance.
       </div>
       {% elif booking.status == 'attended' %}
       <div class="alert alert-success mt-3 mb-0 small"><i class="fa-solid fa-circle-check"></i> Your attendance has been recorded. Well done!</div>
       {% endif %}
     </div>
 
-    {% if booking.status in ('awaiting', 'cancelled') or (booking.status == 'absent' and booking.reschedules_left) %}
+    {% if booking.status != 'attended' and rules.total %}
+    <div class="card p-3 mb-3 small">
+      <div class="d-flex align-items-center gap-3">
+        <div class="d-flex gap-1" aria-label="{{ booking.reschedules_left }} of {{ rules.total }} rebooking chances left">
+          {% for i in range(rules.total) %}{% set used = i < booking.reschedule_count %}{% set grace = i >= rules.chances %}
+          <i class="fa-solid {{ 'fa-star' if grace else 'fa-circle' }} {{ 'text-secondary opacity-25' if used else ('text-warning' if grace else 'text-success') }}" title="{{ 'Grace chance' if grace else 'Chance' }} {{ (i - rules.chances + 1) if grace else (i + 1) }}{{ ' (used)' if used }}"></i>{% endfor %}
+        </div>
+        <div><strong>{{ booking.reschedules_left }} of {{ rules.total }}</strong> rebooking chances left{% if rules.grace %} <span class="text-muted">({{ rules.chances }} regular + {{ rules.grace }} grace)</span>{% endif %}</div>
+      </div>
+      <div class="text-muted mt-2">
+        Before your lesson date you can change or cancel your booking for free, as often as you like.
+        If you miss your lesson and are marked absent, you can book again up to {{ rules.chances }} time{{ 's' if rules.chances != 1 }}{% if rules.grace %},
+        then {{ rules.grace }} last grace chance{{ 's' if rules.grace != 1 }} (<i class="fa-solid fa-star text-warning"></i>){% endif %}.
+      </div>
+    </div>
+    {% endif %}
+
+    {% if booking.student_can_change %}
     <div class="card p-4 mb-3">
-      <h2 class="h6">{{ 'Book a new slot' if booking.status == 'cancelled' else 'Change date / venue' }}</h2>
+      <h2 class="h6">{{ 'Book a new slot' if booking.status == 'cancelled' else ('Choose a new date / venue' if booking.status == 'absent' else 'Change date / venue') }}</h2>
       {% if slots %}
       <form method="post" action="{{ url_for('student.change_booking') }}" data-confirm="Move your booking to the selected slot?">
         {{ csrf() }}
@@ -44,13 +80,12 @@
           {% for s in slots %}<option value="{{ s.id }}">{{ s.date.strftime('%a %d %b %Y') }} {{ s.start_time|t }}–{{ s.end_time|t }} · {{ s.site.name }} ({{ s.seats_available }} seats)</option>{% endfor %}
         </select>
         <button class="btn btn-primary">Save change</button>
-        {% if booking.status == 'absent' %}<div class="form-text">This uses 1 of your remaining reschedule opportunities.</div>{% endif %}
+        {% if booking.status == 'absent' %}<div class="form-text">{% if booking.next_is_grace %}<i class="fa-solid fa-star text-warning"></i> This uses a final grace chance.{% else %}This uses 1 of your remaining rebooking chances.{% endif %}</div>{% endif %}
       </form>
       {% else %}<p class="text-muted small mb-0">No other slots are open right now. Check again later.</p>{% endif %}
     </div>
     {% endif %}
-
-    {% if booking.status == 'awaiting' %}
+    {% if booking.status == 'awaiting' and not booking.lesson_day_reached %}
     <form method="post" action="{{ url_for('student.cancel_booking') }}" data-confirm="Cancel your booking? Your seat will be released." class="mb-4">
       {{ csrf() }}<button class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-xmark me-1"></i> Cancel booking</button>
     </form>

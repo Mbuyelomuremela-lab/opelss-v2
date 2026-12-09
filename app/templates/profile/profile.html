@@ -18,18 +18,20 @@
     </div>
     <div class="card p-4 mb-3">
       <h2 class="h6">Workplace</h2>
-      {% if user.site %}
-      <div class="fw-semibold">{{ user.site.name }}</div>
-      <div class="small text-muted">{{ label(choices.SITE_TYPES, user.site.site_type) }} · {{ user.site.physical_address or '' }}</div>
-      <div class="small text-muted">GPS: {% if user.site.has_coordinates %}{{ '%.5f'|format(user.site.latitude) }}, {{ '%.5f'|format(user.site.longitude) }} (radius {{ user.site.radius_m }} m){% else %}not set{% endif %}</div>
+      {% set s = user.site %}
+      {% if s %}
+      <div class="fw-semibold">{{ s.name }}{% if s.code %} <span class="badge text-bg-light">{{ s.code }}</span>{% endif %}</div>
+      <dl class="small mb-0 mt-2 workplace-details">
+        <dt>Type</dt><dd>{{ label(choices.SITE_TYPES, s.site_type) }}</dd>
+        {% if s.province %}<dt>Province</dt><dd>{{ label(choices.PROVINCES, s.province) }}</dd>{% endif %}
+        {% if s.region %}<dt>Region</dt><dd>{{ s.region }}</dd>{% endif %}
+        {% if s.physical_address %}<dt>Address</dt><dd>{{ s.physical_address }}</dd>{% endif %}
+        {% if s.contact_number %}<dt>Phone</dt><dd>{{ s.contact_number }}</dd>{% endif %}
+        {% if s.contact_email %}<dt>E-mail</dt><dd>{{ s.contact_email }}</dd>{% endif %}
+        <dt>Micro-teaching</dt><dd>{{ 'Hosted here' if s.hosts_micro_teaching else 'Not hosted' }}</dd>
+      </dl>
       {% else %}<div class="small text-muted">No workplace assigned.</div>{% endif %}
-      {% if can('profile.edit_workplace') %}
-      <form method="post" action="{{ url_for('user.update_workplace') }}" class="mt-3">{{ csrf() }}
-        <select name="site_id" class="form-select form-select-sm mb-2">{{ site_options(sites, user.site_id, None) }}</select>
-        <div class="row g-1 mb-2"><div class="col"><input name="latitude" class="form-control form-control-sm" placeholder="Latitude"></div><div class="col"><input name="longitude" class="form-control form-control-sm" placeholder="Longitude"></div></div>
-        <button type="button" class="btn btn-sm btn-light w-100 mb-2" data-fill-location><i class="fa-solid fa-location-crosshairs"></i> Use my current location</button>
-        <button class="btn btn-sm btn-primary w-100">Save workplace</button></form>
-      {% else %}<div class="small text-muted mt-2"><i class="fa-solid fa-lock"></i> Ask an administrator to change your workplace.</div>{% endif %}
+      <div class="small text-muted mt-2"><i class="fa-solid fa-lock"></i> Your workplace is assigned by an administrator; you can't change it yourself.</div>
     </div>
     <div class="card p-4">
       <h2 class="h6">Security</h2>

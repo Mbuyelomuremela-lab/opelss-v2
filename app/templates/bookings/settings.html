@@ -1,0 +1,37 @@
+{% extends "staff/layout.html" %}
+{% from "macros/ui.html" import csrf with context %}
+{% block title %}Rebooking chances{% endblock %}
+{% block content %}
+<a href="{{ url_for('bookings.bookings') }}" class="small"><i class="fa-solid fa-arrow-left"></i> Student bookings</a>
+<h1 class="h3 page-title mt-2 mb-3">Rebooking chances after an absence</h1>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <form method="post" class="card p-4">
+      {{ csrf() }}
+      <div class="mb-3">
+        <label class="form-label" for="chances">Regular rebooking chances</label>
+        <input type="number" id="chances" name="chances" min="0" max="10" class="form-control" value="{{ form.get('chances') }}" required>
+        <div class="form-text">How many times a student may book again after being marked absent.</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="grace">Grace chances</label>
+        <input type="number" id="grace" name="grace" min="0" max="5" class="form-control" value="{{ form.get('grace') }}" required>
+        <div class="form-text">Extra final chances after the regular ones are used. Students are warned that it is their last chance.</div>
+      </div>
+      <button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
+    </form>
+  </div>
+  <div class="col-lg-6">
+    <div class="card p-4 small">
+      <h2 class="h6">How it works</h2>
+      <ul class="mb-0">
+        <li>Before the lesson date a student may change or cancel their booking as often as they like. It doesn't use a chance.</li>
+        <li>From the lesson day the booking is locked. The facilitator marks the student attended or absent.</li>
+        <li>After an absence the student may book again: that uses one chance. Now: <strong>{{ rules.chances }}</strong> regular + <strong>{{ rules.grace }}</strong> grace = <strong>{{ rules.total }}</strong> in total.</li>
+        <li>Changes apply to every student straight away, including those who already used chances{% if used is defined %} ({{ used }} booking{{ 's' if used != 1 }} in your view have used at least one){% endif %}.</li>
+        <li>For a single student, staff with "Edit any booking" can still grant one extra chance on the booking page.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

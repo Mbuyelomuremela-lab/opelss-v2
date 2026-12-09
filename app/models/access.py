@@ -85,3 +85,21 @@ class AuditLog(db.Model):
     created_at = db.Column(db.DateTime, default=now, index=True)
 
     user = db.relationship("User")
+
+
+class PasswordResetOTP(db.Model):
+    """A one-time code a staff member asked for on the "Forgot password?" page.
+
+    Only a hash of the code is stored. Each code is single-use, expires after OTP_TTL_MINUTES and
+    allows OTP_MAX_ATTEMPTS wrong guesses."""
+    __tablename__ = "password_reset_otps"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Uuid(as_uuid=True), db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    channel = db.Column(db.String(20), nullable=False)  # email | secondary | sms
+    code_hash = db.Column(db.String(255), nullable=False)
+    attempts = db.Column(db.Integer, default=0, nullable=False)
+    used = db.Column(db.Boolean, default=False, nullable=False)
+    request_ip = db.Column(db.String(64))
+    created_at = db.Column(db.DateTime, default=now, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)

@@ -13,19 +13,21 @@
   </div>
   {% endif %}
 </div>
+{% set unmarked = bookings|selectattr('status', 'equalto', 'awaiting')|list %}
+{% if unmarked and slot.date <= now().date() and can('bookings.mark') %}<div class="alert alert-warning small"><i class="fa-solid fa-bell me-1"></i> {{ unmarked|length }} student{{ 's' if unmarked|length != 1 }} on this lesson still need{{ '' if unmarked|length != 1 else 's' }} to be marked attended or absent.</div>{% endif %}
 <div class="card"><div class="table-responsive">
   <table class="table mb-0 align-middle">
-    <thead><tr><th>Student</th><th>Contact</th><th>Status</th><th>Reschedules</th><th>Marked by</th><th class="text-end">Attendance</th></tr></thead>
+    <thead><tr><th>Student</th><th>Contact</th><th>Status</th><th>Chances used</th><th>Marked by</th><th class="text-end">Attendance</th></tr></thead>
     <tbody>
     {% for b in bookings %}
       <tr class="{{ 'opacity-50' if b.status == 'cancelled' }}">
         <td><a href="{{ url_for('bookings.booking_view', booking_id=b.id) }}" class="fw-semibold">{{ b.full_name }}</a><div class="small text-muted">{{ b.student_number }}{% if b.module_code %} · {{ b.module_code }}{% endif %}</div></td>
         <td class="small">{{ b.email }}<div>{{ b.phone or '' }}</div></td>
         <td>{{ badge(b.status, choices.BOOKING_STATUSES) }}</td>
-        <td class="small">{{ b.reschedule_count }} / 3</td>
+        <td class="small">{{ b.reschedule_count }} / {{ booking_rules().total }}{% if b.on_grace %} <i class="fa-solid fa-star text-warning" title="Grace chance"></i>{% endif %}</td>
         <td class="small">{{ b.marked_by.full_name if b.marked_by else '—' }}<div class="text-muted">{{ b.marked_at|dt if b.marked_at else '' }}</div></td>
         <td class="text-end text-nowrap">
-          {% if can('bookings.mark') and b.status != 'cancelled' %}
+          {% if can('bookings.mark') and b.status != 'cancelled' and slot.date <= now().date() %}
           <form method="post" action="{{ url_for('bookings.mark', booking_id=b.id) }}" class="d-inline">{{ csrf() }}
             <button name="status" value="attended" class="btn btn-sm {{ 'btn-success' if b.status == 'attended' else 'btn-outline-success' }}">Attended</button>
             <button name="status" value="absent" class="btn btn-sm {{ 'btn-danger' if b.status == 'absent' else 'btn-outline-danger' }}">Absent</button>

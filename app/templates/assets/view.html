@@ -61,7 +61,7 @@
         <dt class="col-sm-3">Category</dt><dd class="col-sm-9">{{ label(cats, asset.category) }} ({{ label(choices.ASSET_CLASSES, asset.asset_class) }})</dd>
         <dt class="col-sm-3">Brand / model</dt><dd class="col-sm-9">{{ asset.brand or '—' }} {{ asset.model or '' }}</dd>
         <dt class="col-sm-3">Site</dt><dd class="col-sm-9">{{ asset.site.name if asset.site else '—' }}{% if asset.location %} · {{ asset.location }}{% endif %}</dd>
-        <dt class="col-sm-3">Purchase date</dt><dd class="col-sm-9">{{ asset.purchase_date|d }}</dd>
+        <dt class="col-sm-3">Date loaded</dt><dd class="col-sm-9">{{ asset.created_at|d }}</dd>
         <dt class="col-sm-3">Recorded by</dt><dd class="col-sm-9">{{ asset.created_by.full_name if asset.created_by else '—' }} on {{ asset.created_at|dt }}</dd>
         <dt class="col-sm-3">Last updated by</dt><dd class="col-sm-9">{{ asset.updated_by.full_name if asset.updated_by else '—' }} on {{ asset.updated_at|dt }}</dd>
         <dt class="col-sm-3">Verified by</dt><dd class="col-sm-9">{% if asset.verified_at %}{{ asset.verified_by.full_name if asset.verified_by else '—' }} on {{ asset.verified_at|dt }}{% else %}<span class="text-muted">Not verified yet</span>{% endif %}</dd>

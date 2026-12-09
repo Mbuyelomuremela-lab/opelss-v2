@@ -5,6 +5,7 @@ from flask_login import login_user, logout_user, login_required, current_user
 
 from app.extensions import db
 from app.models import User, AuditLog
+from app.services import password_reset as reset
 from app.utils.helpers import distance_m, parse_float
 from app.utils.timeutil import now
 
@@ -35,6 +36,14 @@ def check_geofence(user, lat, lng):
         return (f"Login denied: you are about {dist:,.0f} m from {site.name}. "
                 f"You can only log in within {radius} m of your workplace.")
     return None
+
+
+@auth_bp.before_app_request
+def require_password_change():
+    """Someone on a temporary password must set their own before using any other page."""
+    if (current_user.is_authenticated and current_user.must_change_password
+            and request.endpoint not in ("auth.change_password", "auth.logout", "static")):
+        return redirect(url_for("auth.change_password"))
 
 
 @auth_bp.route("/login", methods=["GET","POST"])
@@ -94,8 +103,8 @@ def change_password():
         confirm = request.form.get("confirm_password") or ""
         if not current_user.check_password(current):
             flash("Your current password is not correct.", "danger")
-        elif len(new) < 8 or new.isdigit() or new.isalpha():
-            flash("Use at least 8 characters with letters and numbers.", "danger")
+        elif password_problem(new):
+            flash(password_problem(new), "danger")
         elif new != confirm:
             flash("The new passwords do not match.", "danger")
         elif new == current:
@@ -108,3 +117,67 @@ def change_password():
             flash("Password updated.", "success")
             return redirect(url_for("user.profile"))
     return render_template("profile/change_password.html")
+
+
+def password_problem(pwd):
+    if len(pwd) < 8 or pwd.isdigit() or pwd.isalpha():
+        return "Use at least 8 characters with letters and numbers."
+    return None
+
+
+# ------------------------------------------------------------------ forgot password (owner only, with a one-time code)
+@auth_bp.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if current_user.is_authenticated:
+        return redirect(url_for("auth.change_password"))
+    if request.method == "POST":
+        identifier = (request.form.get("identifier") or "").strip()[:150]
+        channel = request.form.get("channel")
+        if not identifier or channel not in dict(reset.CHANNELS):
+            flash("Enter your e-mail or cellphone number and choose where to send the code.", "danger")
+            return render_template("staff/forgot_password.html", channels=reset.CHANNELS,
+                                   identifier=identifier, channel=channel), 400
+        reset.start(identifier, channel)
+        flash("If an account matches and has that contact detail saved, a 6-digit code is on its way. "
+              "It expires in %d minutes." % current_app.config["OTP_TTL_MINUTES"], "info")
+        return redirect(url_for("auth.reset_code"))
+    return render_template("staff/forgot_password.html", channels=reset.CHANNELS, channel="email")
+
+
+@auth_bp.route("/forgot-password/code", methods=["GET", "POST"])
+def reset_code():
+    if reset.pending() is None:
+        flash("Start by asking for a reset code.", "warning")
+        return redirect(url_for("auth.forgot_password"))
+    if request.method == "POST":
+        ok, error = reset.verify(request.form.get("code"))
+        if ok:
+            return redirect(url_for("auth.reset_new_password"))
+        flash(error, "danger")
+        if reset.pending() is None:
+            return redirect(url_for("auth.forgot_password"))
+        return render_template("staff/reset_code.html"), 400
+    return render_template("staff/reset_code.html")
+
+
+@auth_bp.route("/forgot-password/new", methods=["GET", "POST"])
+def reset_new_password():
+    user = reset.verified_user()
+    if user is None:
+        flash("Your reset has expired. Ask for a new code.", "warning")
+        return redirect(url_for("auth.forgot_password"))
+    if request.method == "POST":
+        new = request.form.get("new_password") or ""
+        confirm = request.form.get("confirm_password") or ""
+        if password_problem(new):
+            flash(password_problem(new), "danger")
+        elif new != confirm:
+            flash("The passwords do not match.", "danger")
+        elif user.check_password(new):
+            flash("Choose a password different from your old one.", "danger")
+        else:
+            reset.complete(user, new)
+            flash("Your password has been reset. You can log in now.", "success")
+            return redirect(url_for("auth.login"))
+        return render_template("staff/reset_new_password.html"), 400
+    return render_template("staff/reset_new_password.html")

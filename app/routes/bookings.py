@@ -1,14 +1,15 @@
 """Staff side of micro-teaching: slots, bookings and attendance marking."""
 from datetime import timedelta
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
 from flask_login import current_user
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from app.extensions import db
-from app.models import MicroTeachingSlot, MicroTeachingBooking, Site
-from app.models.choices import BOOKING_STATUSES, MAX_RESCHEDULES_AFTER_ABSENCE, values
-from app.routes.student import log_booking
+from app.models import AuditLog, MicroTeachingSlot, MicroTeachingBooking, Site
+from app.models.choices import BOOKING_STATUSES, values
+from app.routes.student import log_booking, notify_booking
+from app.services import booking_rules
 from app.utils.helpers import paginate, clean, parse_uuid, parse_date, parse_time, parse_int
 from app.utils.security import permission_required, scope_query, ensure_in_scope
 from app.utils.timeutil import now, today
@@ -21,6 +22,36 @@ def _sites():
     if not current_user.sees_all_sites:
         q = q.filter(Site.id == current_user.site_id)
     return q.order_by(Site.name).all()
+
+
+# ------------------------------------------------------------------ reminders: lessons that still need marking
+def unmarked_query():
+    """Bookings whose lesson day has come (today or earlier) but are still 'awaiting', in the user's scope."""
+    q = (MicroTeachingBooking.query.join(MicroTeachingSlot)
+         .filter(MicroTeachingBooking.status == "awaiting", MicroTeachingSlot.date <= today()))
+    return scope_query(q, MicroTeachingSlot.site_id)
+
+
+def mark_reminder():
+    """{'total', 'today', 'overdue', 'oldest'} for the reminder banners and sidebar badge, or None."""
+    if not current_user.is_authenticated or not current_user.can_any("bookings.mark", "bookings.override"):
+        return None
+    if "_mark_reminder" not in g:
+        rows = (unmarked_query().with_entities(MicroTeachingSlot.date, func.count(MicroTeachingBooking.id))
+                .group_by(MicroTeachingSlot.date).all())
+        t = today()
+        g._mark_reminder = {
+            "today": sum(n for d, n in rows if d == t),
+            "overdue": sum(n for d, n in rows if d < t),
+            "oldest": min((d for d, _ in rows), default=None),
+        }
+        g._mark_reminder["total"] = g._mark_reminder["today"] + g._mark_reminder["overdue"]
+    return g._mark_reminder
+
+
+@bookings_bp.app_context_processor
+def _inject_mark_reminder():
+    return {"mark_reminder": mark_reminder, "booking_rules": booking_rules.rules}
 
 
 # ------------------------------------------------------------------ slots
@@ -152,6 +183,8 @@ def filtered_bookings(args):
         q = q.filter(MicroTeachingSlot.site_id == site_id)
     if args.get("rescheduled"):
         q = q.filter(MicroTeachingBooking.reschedule_count > 0)
+    if args.get("unmarked"):
+        q = q.filter(MicroTeachingBooking.status == "awaiting", MicroTeachingSlot.date <= today())
     start, end = parse_date(args.get("from")), parse_date(args.get("to"))
     if start:
         q = q.filter(MicroTeachingSlot.date >= start)
@@ -168,7 +201,7 @@ def bookings():
                        page=request.args.get("page", 1, type=int), per_page=30)
     counts = {s: filtered_bookings({**request.args, "status": s}).count() for s in values(BOOKING_STATUSES)}
     return render_template("bookings/bookings.html", page=page, args=request.args, sites=_sites(), counts=counts,
-                           max_reschedules=MAX_RESCHEDULES_AFTER_ABSENCE)
+                           rules=booking_rules.rules())
 
 
 def _get_booking(booking_id):
@@ -187,7 +220,7 @@ def booking_view(booking_id):
                  .filter(MicroTeachingSlot.date >= today(), MicroTeachingSlot.active.is_(True))
                  .order_by(MicroTeachingSlot.date).all())
         slots = [s for s in slots if s.seats_available > 0 and s.id != b.slot_id]
-    return render_template("bookings/booking_view.html", b=b, slots=slots, max_reschedules=MAX_RESCHEDULES_AFTER_ABSENCE)
+    return render_template("bookings/booking_view.html", b=b, slots=slots, rules=booking_rules.rules())
 
 
 @bookings_bp.route("/bookings/<uuid:booking_id>/mark", methods=["POST"])
@@ -208,7 +241,13 @@ def mark(booking_id):
     log_booking(b, status, f"Marked {status} (was {old})" + (f": {b.staff_note}" if b.staff_note else ""),
                 actor=current_user.full_name)
     db.session.commit()
-    flash(f"{b.full_name} marked {status}.", "success")
+    if status == "absent" and old != "absent":
+        notify_booking(b, "absent")
+    msg = f"{b.full_name} marked {status}."
+    if status == "absent" and old != "absent":
+        msg += (" They were e-mailed how to book again." if b.reschedules_left
+                else " They have no rebooking chances left; they were told to contact the hub.")
+    flash(msg, "success")
     return redirect(request.referrer or url_for("bookings.booking_view", booking_id=b.id))
 
 
@@ -227,6 +266,7 @@ def move(booking_id):
     log_booking(b, "changed", "Moved by staff" + (f": {clean(request.form.get('note'), 200)}" if request.form.get("note") else ""),
                 actor=current_user.full_name)
     db.session.commit()
+    notify_booking(b, "changed")
     flash("Booking moved.", "success")
     return redirect(url_for("bookings.booking_view", booking_id=b.id))
 
@@ -241,5 +281,35 @@ def grant_reschedule(booking_id):
                     + (f": {clean(request.form.get('note'), 200)}" if request.form.get("note") else ""),
                     actor=current_user.full_name)
         db.session.commit()
-        flash("Extra reschedule opportunity granted.", "success")
+        flash("Extra rebooking chance granted.", "success")
     return redirect(url_for("bookings.booking_view", booking_id=b.id))
+
+
+# ------------------------------------------------------------------ settings: rebooking chances
+@bookings_bp.route("/settings", methods=["GET", "POST"])
+@permission_required("bookings.settings")
+def settings():
+    rules = booking_rules.rules()
+    if request.method == "POST":
+        chances, grace = parse_int(request.form.get("chances")), parse_int(request.form.get("grace"))
+        (lo_c, hi_c), (lo_g, hi_g) = booking_rules.LIMITS["chances"], booking_rules.LIMITS["grace"]
+        errors = []
+        if chances is None or not lo_c <= chances <= hi_c:
+            errors.append(f"Rebooking chances must be a whole number from {lo_c} to {hi_c}.")
+        if grace is None or not lo_g <= grace <= hi_g:
+            errors.append(f"Grace chances must be a whole number from {lo_g} to {hi_g}.")
+        if errors:
+            for e in errors:
+                flash(e, "danger")
+            return render_template("bookings/settings.html", rules=rules, form=request.form), 400
+        booking_rules.save_rules(chances, grace, current_user)
+        db.session.add(AuditLog(user_id=current_user.id, action="bookings.settings_changed", target="rebooking chances",
+                                details=f"chances {rules['chances']} → {chances}; grace {rules['grace']} → {grace}"))
+        db.session.commit()
+        flash(f"Saved. Students now get {chances} rebooking chance{'s' if chances != 1 else ''} after an absence"
+              f" plus {grace} grace chance{'s' if grace != 1 else ''}.", "success")
+        return redirect(url_for("bookings.settings"))
+    used = (scope_query(MicroTeachingBooking.query.outerjoin(MicroTeachingSlot), MicroTeachingSlot.site_id)
+            .filter(MicroTeachingBooking.reschedule_count > 0).count())
+    return render_template("bookings/settings.html", rules=rules, form={"chances": rules["chances"], "grace": rules["grace"]},
+                           used=used)

@@ -43,6 +43,7 @@ PERMISSIONS = {
         ("bookings.manage_slots", "Create, edit and delete micro-teaching slots"),
         ("bookings.mark", "Mark student attendance (attended / absent)"),
         ("bookings.override", "Edit any booking and grant extra reschedule opportunities"),
+        ("bookings.settings", "Set how many rebooking chances and grace chances students get after an absence"),
     ],
     "enquiries": [
         ("enquiries.view", "View escalated enquiries"),
@@ -73,15 +74,15 @@ PERMISSIONS = {
     "users": [
         ("users.view", "View staff accounts"),
         ("users.create", "Create staff accounts"),
-        ("users.edit", "Edit staff accounts, roles and sites; reset passwords"),
+        ("users.edit", "Edit other staff accounts, their roles and workplaces (passwords are only reset by their owner)"),
         ("users.deactivate", "Activate and deactivate staff accounts"),
     ],
     "sites": [
-        ("sites.manage", "Manage support hubs, labs, regional offices and their GPS coordinates"),
+        ("sites.manage", "Add and edit support hubs, labs and regional offices (name, type, address, contacts)"),
+        ("sites.location", "View, add and edit site GPS coordinates and the location-check radius"),
     ],
     "profile": [
         ("profile.edit_login_email", "Change own login email address"),
-        ("profile.edit_workplace", "Change own workplace (site) and its coordinates"),
     ],
     "permissions": [
         ("permissions.grant", "Grant and revoke permissions they hold to roles and users"),
@@ -127,14 +128,14 @@ DEFAULT_ROLES = [
         "description": "Manages interns, reviews requests and attendance.",
         "permissions": _HQ_BASE + [
             "enquiries.manage", "asset_requests.review", "attendance.view_all", "users.view",
-            "bookings.manage_slots", "bookings.override", "tasks.assign", "events.approve",
+            "bookings.manage_slots", "bookings.override", "bookings.settings", "tasks.assign", "events.approve",
         ],
     },
     {
         "slug": "senior_student_support", "name": "Senior Staff (Student Support)", "is_hq": True, "requires_geofence": False,
         "description": "Student support: micro-teaching, enquiries and visitors.",
         "permissions": _HQ_BASE + [
-            "enquiries.manage", "bookings.manage_slots", "bookings.override", "attendance.view_all",
+            "enquiries.manage", "bookings.manage_slots", "bookings.override", "bookings.settings", "attendance.view_all",
             "tasks.assign", "users.view",
         ],
     },
@@ -149,22 +150,58 @@ DEFAULT_ROLES = [
         "slug": "senior_infrastructure", "name": "Senior Staff (Infrastructure & Facility)", "is_hq": True, "requires_geofence": False,
         "description": "Assets, facilities, repairs and asset loans.",
         "permissions": _HQ_BASE + [
-            "asset_requests.review", "sites.manage", "tasks.assign", "users.view",
+            "asset_requests.review", "sites.manage", "sites.location", "tasks.assign", "users.view",
         ],
     },
 ]
 
 
+# When a new code is first added to an existing database, roles and users that already hold the
+# code on the right get it too, so splitting a permission doesn't silently take rights away.
+INHERIT_ON_CREATE = {
+    "sites.location": "sites.manage",
+    "bookings.settings": "bookings.override",
+}
+
+
 def sync_permissions():
-    """Insert any permission codes that are missing and refresh descriptions."""
+    """Bring the permissions table in line with PERMISSIONS.
+
+    Adds missing codes (copying them to holders of the code they were split from), refreshes
+    descriptions, and deletes codes that no longer exist so they can't linger on roles or users.
+    """
+    from app.models import User
+
     existing = {p.code: p for p in Permission.query.all()}
+    created = []
     for module, items in PERMISSIONS.items():
         for code, description in items:
             perm = existing.get(code)
             if perm is None:
-                db.session.add(Permission(code=code, module=module, description=description))
+                perm = Permission(code=code, module=module, description=description)
+                db.session.add(perm)
+                created.append(perm)
             else:
                 perm.module, perm.description = module, description
+    db.session.flush()
+
+    for perm in created:
+        source = existing.get(INHERIT_ON_CREATE.get(perm.code, ""))
+        if source is None:
+            continue
+        for role in list(source.roles):
+            if perm not in role.permissions:
+                role.permissions.append(perm)
+        for user in User.query.filter(User.extra_permissions.any(Permission.id == source.id)).all():
+            if perm not in user.extra_permissions:
+                user.extra_permissions.append(perm)
+
+    for code, perm in existing.items():
+        if code not in ALL_CODES:
+            perm.roles = []
+            for user in User.query.filter(User.extra_permissions.any(Permission.id == perm.id)).all():
+                user.extra_permissions.remove(perm)
+            db.session.delete(perm)
     db.session.flush()
 
 
